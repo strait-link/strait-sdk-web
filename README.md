@@ -178,6 +178,24 @@ version a visit used; no app version is sent from the web.
 If your site asks for consent first (for example under India's DPDP Act or a GDPR consent flow in the EU), call `setEnabled(false)` until the visitor agrees: `reportWebOpen` and `trackEvent` then send nothing (the remembered tap id is deleted), and the choice is kept in `localStorage` across visits. `setEnabled(true)` turns it back on (default: on), and `isEnabled()` reads the switch.
 Whether you need consent, and for what, is a question for your own legal advice.
 
+### Ask first (DPDP / GDPR)
+
+Add `waitForConsent: true` to your config. Until the visitor answers, the SDK sends nothing and keeps no tap id,
+as if switched off, and `isEnabled()` returns false. Their answer is kept in `localStorage` and always wins over
+the option on later visits.
+
+```ts
+const config = { publishableKey: 'st_pub_live_…', endpoint: 'https://acme.strait.link', waitForConsent: true };
+reportWebOpen(config); // sends nothing until the visitor agrees
+
+onConsent((agreed) => {
+  setEnabled(agreed); // true: stored, calls go out; false: stored, nothing is sent
+  if (agreed) reportWebOpen(config); // count this landing now
+});
+```
+
+Without the option (or with `false`) nothing changes: the SDK is on until `setEnabled(false)`.
+
 ## Smart app banner (mobile web)
 
 Show an "Open in app" bar to visitors on phones. The button is a plain link to your
@@ -228,7 +246,7 @@ Preview every option locally: `npm run build`, serve the repo root, open `exampl
 | `resolveDeferredLink(config, opts?)` | **deprecated**, not available on the web (sends nothing, `matched: false`); removed in 0.9.0. [What to use instead](#deferred-match-not-on-the-web) |
 | `trackEvent(config, name, extra?)` | conversion / revenue event (`value`, `currency`, `linkId`, `clickId`, `eventId`); attaches the tap this visit came from; `true` when accepted |
 | `banner(options)` / `Strait.banner(options)` | smart app banner for mobile web; returns `{ element, dismiss, remove }` or `null` when not shown |
-| `setEnabled(enabled)` / `isEnabled()` | opt-out switch for consent flows: off = nothing sent; kept in `localStorage` |
+| `setEnabled(enabled)` / `isEnabled()` | opt-out switch for consent flows: off = nothing sent; kept in `localStorage`. With `waitForConsent: true` in the config, off until answered. [More](#ask-first-dpdp--gdpr) |
 | `setUserId(id \| null)` | your own user on later `trackEvent` calls (emails / phones hashed in the browser); memory only, so call it on every page load while signed in. [More](#your-user-on-events-setuserid) |
 | `computeSignature(inputs)` | the canonical signature (advanced/testing) |
 | `h32(s)` | the canonical hash (advanced/testing) |

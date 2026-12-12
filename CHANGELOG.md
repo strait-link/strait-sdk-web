@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- `waitForConsent: true` in the config (ADR 0001 amendment, 12 Dec 2026): until the visitor answers, `reportWebOpen`
+  and `trackEvent` send nothing and keep no tap id, and `isEnabled()` returns false, as if `setEnabled(false)`.
+  `setEnabled(true)` stores the yes and the calls go out; `setEnabled(false)` stores the no. A stored answer always
+  wins over the option. With blocked storage and the option, it stays off until this page calls `setEnabled(true)`.
+  Without the option nothing changes.
+
 ## 0.8.7 (10 Nov 2026)
 
 - `setUserId` lower-cases an email the same way in every Strait SDK and the engine (contract B27 v16, shared-spec
