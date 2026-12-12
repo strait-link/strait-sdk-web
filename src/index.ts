@@ -20,6 +20,12 @@ export interface StraitConfig {
   endpoint: string;
   /** @deprecated Only `resolveDeferredLink` read it (not available on the web); ignored, removed in 0.9.0. */
   device?: DeviceFields;
+  /**
+   * Ask first (DPDP / GDPR): while the visitor has not answered (`setEnabled` never called), send nothing,
+   * as if `setEnabled(false)`. A stored answer always wins. Default false (on until switched off).
+   * Once a call on this page passed `true`, `isEnabled()` also reports the unanswered state as off.
+   */
+  waitForConsent?: boolean;
   /** Override fetch (tests). */
   fetch?: typeof fetch;
 }
@@ -77,8 +83,10 @@ export function replyReferralCode(reply: unknown): string | null {
 const ENABLED_KEY = 'strait.enabled';
 /** The tap this browser last came from, for trackEvent (ADR 0002; same key and shape as React Native). */
 const TAP_KEY = 'strait.lastTap';
-/** This page's value when localStorage is blocked (private mode); storage keeps it across visits. */
-let enabledHere = true;
+/** This page's answer when localStorage is blocked (private mode); storage keeps it across visits. null = none. */
+let enabledHere: boolean | null = null;
+/** A call on this page passed `waitForConsent: true`: no answer (or unreadable storage) = off. */
+let askFirst = false;
 /** B27: the site's own user, already hashed when it was an email or phone. In memory only (this page). */
 let userId: ReturnType<typeof userIdField> = null;
 
@@ -104,9 +112,15 @@ export function isEnabled(): boolean {
     const v = globalThis.localStorage?.getItem(ENABLED_KEY);
     if (v != null) return v !== '0';
   } catch {
-    /* blocked storage: fall back to this page's value */
+    /* blocked storage: fall back to this page's answer */
   }
-  return enabledHere;
+  return enabledHere ?? !askFirst;
+}
+
+/** isEnabled() for a call with this config (records `waitForConsent: true` for the page). */
+function enabledFor(config: StraitConfig): boolean {
+  if (config.waitForConsent === true) askFirst = true;
+  return isEnabled();
 }
 
 /**
@@ -207,7 +221,7 @@ export async function reportWebOpen(config: StraitConfig, opts: { url?: string }
   const href = opts.url ?? (globalThis as { location?: { href?: string } }).location?.href ?? '';
   const { url, clickId } = takeTapId(href);
   if (!clickId) return { reported: false };
-  if (!isEnabled()) return { reported: false, clickId }; // opted out: nothing is sent
+  if (!enabledFor(config)) return { reported: false, clickId }; // opted out: nothing is sent
   rememberTap(clickId);
   if (!isSafeEndpoint(config.endpoint)) {
     console.warn(`Strait: endpoint must use https:// (got "${config.endpoint}"); plain http is only allowed for localhost, 127.0.0.1 and ::1. Skipping the open report.`);
@@ -302,7 +316,7 @@ function eventError(name: unknown, x: TrackEventExtra & { eventId?: unknown }): 
  * (a console warning says why). Never throws.
  */
 export async function trackEvent(config: StraitConfig, name: string, extra?: TrackEventExtra | null): Promise<boolean> {
-  if (!isEnabled()) return false;
+  if (!enabledFor(config)) return false;
   extra ??= {}; // plain-JS callers may pass null
   const bad = eventError(name, extra);
   if (bad || !isSafeEndpoint(config.endpoint)) {
