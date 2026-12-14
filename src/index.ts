@@ -20,6 +20,12 @@ export interface StraitConfig {
   endpoint: string;
   /** @deprecated Only `resolveDeferredLink` read it (not available on the web); ignored, removed in 0.9.0. */
   device?: DeviceFields;
+  /**
+   * Consent first (contract B31, shared-spec ADR 0015): `true` = while the visitor has not answered yet
+   * (nothing stored by `setEnabled`), `reportWebOpen` and `trackEvent` send nothing. Call `setEnabled(true)`
+   * when the visitor agrees; the answer is kept in `localStorage`. Default `false` (on until `setEnabled(false)`).
+   */
+  waitForConsent?: boolean;
   /** Override fetch (tests). */
   fetch?: typeof fetch;
 }
@@ -89,6 +95,7 @@ let userId: ReturnType<typeof userIdField> = null;
  */
 export function setEnabled(enabled: boolean): void {
   enabledHere = enabled;
+  answeredHere = true;
   if (!enabled) userId = null;
   try {
     globalThis.localStorage?.setItem(ENABLED_KEY, enabled ? '1' : '0');
@@ -98,15 +105,21 @@ export function setEnabled(enabled: boolean): void {
   }
 }
 
-/** The opt-out switch's current value (see setEnabled). */
-export function isEnabled(): boolean {
+/** This page's answer, once `setEnabled` was called here (blocked storage keeps it for this page only). */
+let answeredHere = false;
+
+/**
+ * The opt-out switch's current value (see setEnabled). Pass the same config as your calls when it sets
+ * `waitForConsent`: no answer stored yet then reads as off (B31).
+ */
+export function isEnabled(config?: Pick<StraitConfig, 'waitForConsent'>): boolean {
   try {
     const v = globalThis.localStorage?.getItem(ENABLED_KEY);
     if (v != null) return v !== '0';
   } catch {
     /* blocked storage: fall back to this page's value */
   }
-  return enabledHere;
+  return answeredHere || !config?.waitForConsent ? enabledHere : false;
 }
 
 /**
@@ -207,7 +220,7 @@ export async function reportWebOpen(config: StraitConfig, opts: { url?: string }
   const href = opts.url ?? (globalThis as { location?: { href?: string } }).location?.href ?? '';
   const { url, clickId } = takeTapId(href);
   if (!clickId) return { reported: false };
-  if (!isEnabled()) return { reported: false, clickId }; // opted out: nothing is sent
+  if (!isEnabled(config)) return { reported: false, clickId }; // opted out, or no consent yet: nothing is sent
   rememberTap(clickId);
   if (!isSafeEndpoint(config.endpoint)) {
     console.warn(`Strait: endpoint must use https:// (got "${config.endpoint}"); plain http is only allowed for localhost, 127.0.0.1 and ::1. Skipping the open report.`);
@@ -302,7 +315,7 @@ function eventError(name: unknown, x: TrackEventExtra & { eventId?: unknown }): 
  * (a console warning says why). Never throws.
  */
 export async function trackEvent(config: StraitConfig, name: string, extra?: TrackEventExtra | null): Promise<boolean> {
-  if (!isEnabled()) return false;
+  if (!isEnabled(config)) return false;
   extra ??= {}; // plain-JS callers may pass null
   const bad = eventError(name, extra);
   if (bad || !isSafeEndpoint(config.endpoint)) {

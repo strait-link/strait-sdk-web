@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- `waitForConsent` (contract B31, shared-spec ADR 0015): add `waitForConsent: true` to the config of `reportWebOpen`
+  and `trackEvent` and they send nothing until the visitor agreed (`setEnabled(true)`, kept in `localStorage`).
+  `isEnabled(config)` reads it the same way. Default `false`: nothing changes for sites that don't set it.
+
 ## 0.8.7 (10 Nov 2026)
 
 - `setUserId` lower-cases an email the same way in every Strait SDK and the engine (contract B27 v16, shared-spec

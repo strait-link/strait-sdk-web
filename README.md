@@ -175,7 +175,15 @@ version a visit used; no app version is sent from the web.
 
 ## User consent / opt-out
 
-If your site asks for consent first (for example under India's DPDP Act or a GDPR consent flow in the EU), call `setEnabled(false)` until the visitor agrees: `reportWebOpen` and `trackEvent` then send nothing (the remembered tap id is deleted), and the choice is kept in `localStorage` across visits. `setEnabled(true)` turns it back on (default: on), and `isEnabled()` reads the switch.
+If your site asks for consent first (for example under India's DPDP Act or a GDPR consent flow in the EU), add `waitForConsent: true` to the config you pass to `reportWebOpen` and `trackEvent`, and call `setEnabled(true)` when the visitor agrees (contract B31): until that answer nothing is sent, and the answer is kept in `localStorage`, so later visits start with it (`setEnabled(false)` records a refusal or a withdrawal).
+
+```ts
+const strait = { publishableKey: 'st_pub_live_…', endpoint: 'https://<your-handle>.strait.link', waitForConsent: true };
+reportWebOpen(strait);                             // sends nothing until the visitor agreed
+onConsentAnswer((agreed) => setEnabled(agreed));   // your consent banner
+```
+
+Without `waitForConsent` the switch starts on, and you can call `setEnabled(false)` yourself: `reportWebOpen` and `trackEvent` then send nothing (the remembered tap id is deleted), and the choice is kept in `localStorage` across visits. `setEnabled(true)` turns it back on (default: on), and `isEnabled()` reads the switch.
 Whether you need consent, and for what, is a question for your own legal advice.
 
 ## Smart app banner (mobile web)
@@ -228,7 +236,7 @@ Preview every option locally: `npm run build`, serve the repo root, open `exampl
 | `resolveDeferredLink(config, opts?)` | **deprecated**, not available on the web (sends nothing, `matched: false`); removed in 0.9.0. [What to use instead](#deferred-match-not-on-the-web) |
 | `trackEvent(config, name, extra?)` | conversion / revenue event (`value`, `currency`, `linkId`, `clickId`, `eventId`); attaches the tap this visit came from; `true` when accepted |
 | `banner(options)` / `Strait.banner(options)` | smart app banner for mobile web; returns `{ element, dismiss, remove }` or `null` when not shown |
-| `setEnabled(enabled)` / `isEnabled()` | opt-out switch for consent flows: off = nothing sent; kept in `localStorage` |
+| `setEnabled(enabled)` / `isEnabled(config?)` | opt-out switch for consent flows: off = nothing sent; kept in `localStorage`; with `waitForConsent` in the config, off until `setEnabled(true)` |
 | `setUserId(id \| null)` | your own user on later `trackEvent` calls (emails / phones hashed in the browser); memory only, so call it on every page load while signed in. [More](#your-user-on-events-setuserid) |
 | `computeSignature(inputs)` | the canonical signature (advanced/testing) |
 | `h32(s)` | the canonical hash (advanced/testing) |
