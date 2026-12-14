@@ -52,3 +52,37 @@ describe('setEnabled (opt-out)', () => {
     expect(e.calls).toEqual(['/v1/open']);
   });
 });
+
+// B31 (shared-spec ADR 0015): waitForConsent = nothing is sent until the visitor answered.
+describe('waitForConsent', () => {
+  const waiting = (fetch: typeof globalThis.fetch) => ({ ...cfg(fetch), waitForConsent: true });
+
+  it('no answer yet: no open report, no event', async () => {
+    const sdk = await load();
+    const e = engine();
+    expect(sdk.isEnabled({ waitForConsent: true })).toBe(false);
+    expect(await sdk.reportWebOpen(waiting(e.fetch), { url: landing })).toEqual({ reported: false, clickId: '0f8fad5b-d9cb-469f-a165-70867728950e' });
+    expect(await sdk.trackEvent(waiting(e.fetch), 'purchase', { eventId: 'ord_1' })).toBe(false);
+    expect(e.calls).toEqual([]);
+    expect(sdk.isEnabled()).toBe(true); // without the option: on, as before
+  });
+
+  it('setEnabled(true) is the consent, kept for the next page load; a refusal is kept too', async () => {
+    (await load()).setEnabled(true);
+    vi.resetModules();
+    const sdk = await load();
+    const e = engine();
+    expect((await sdk.reportWebOpen(waiting(e.fetch), { url: landing })).reported).toBe(true);
+    sdk.setEnabled(false);
+    vi.resetModules();
+    expect((await load()).isEnabled({ waitForConsent: true })).toBe(false);
+  });
+
+  it('blocked storage: no answer = off; an answer given on this page counts for this page', async () => {
+    vi.stubGlobal('localStorage', { getItem: () => { throw new Error('blocked'); }, setItem: () => { throw new Error('blocked'); } });
+    const sdk = await load();
+    expect(sdk.isEnabled({ waitForConsent: true })).toBe(false);
+    sdk.setEnabled(true);
+    expect(sdk.isEnabled({ waitForConsent: true })).toBe(true);
+  });
+});
