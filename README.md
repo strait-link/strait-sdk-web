@@ -46,7 +46,7 @@ A website needs no generated files, so there's no `strait init` step. The two st
 npm install @straitlink/web
 ```
 
-**2. Report the open, on page load.** The publishable key (`st_pub_live_…`) is in **Dashboard → Get started** and is safe in web pages.
+**2. Report the open, on page load.** The publishable key (`st_pub_live_…`) is in **your developer page → Keys** and is safe in web pages.
 
 ```ts
 import { reportWebOpen } from '@straitlink/web';
@@ -65,7 +65,7 @@ console.log(open);
 | Deferred match on first visit (`resolveDeferredLink`) | Deprecated | Not available on the web; removed in 0.9.0. See [Deferred match: not on the web](#deferred-match-not-on-the-web). |
 | Link opens on your website (`reportWebOpen`) | ◐ Beta | Counts a page view as an open only when the URL carries `strait_click` (a landing from a Strait tap), joined to that tap. Needs the engine release that adds the tap id to web landings (on by default; turn it off per workspace or per link). |
 | Smart app banner for mobile web (`banner`) | ◐ Beta | Styled with the Strait design system, light and dark. No requests of its own (apart from loading your `icon`), no cookies. [Docs](https://straitlink.in/docs/smart-banner/) |
-| iPhone install matching | Opt-in | Off until you choose it; proven on iPhone simulators, the real-iPhone run waits on our App Store listing. Runs in your app through the native SDKs, not in this package. Your choice in Dashboard → Settings → iPhone installs: device matching, paste handoff, both or neither, read from Strait at runtime. Device matching is off by default. iPhone matches are labelled Estimated until measured. |
+| iPhone install matching | Opt-in | Off until you choose it; proven on iPhone simulators, the real-iPhone run waits on our App Store listing. Runs in your app through the native SDKs, not in this package. Your choice in your developer page → Health: device matching, paste handoff, both or neither, read from Strait at runtime. Device matching is off by default. iPhone matches are labelled Estimated until measured. |
 | Published on npm | ● Live | `npm install @straitlink/web` |
 
 ● Live · ◐ Beta · ○ Planned · – Not yet · Opt-in: off until you switch it on. The same words as the [platform status](https://straitlink.in/platform-status/) page.
