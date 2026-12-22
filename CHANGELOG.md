@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Docs: iPhone install matching is live (proven on a real iPhone 13, iOS 26.1, 22 Dec 2026) and stays off by
+  default until the workspace owner switches it on. The README and AGENTS.md no longer call it opt-in or say the
+  real-iPhone run is pending. No code change.
 - `waitForConsent` (contract B31, shared-spec ADR 0015): add `waitForConsent: true` to the config of `reportWebOpen`
   and `trackEvent` and they send nothing until the visitor agreed (`setEnabled(true)`, kept in `localStorage`).
   `isEnabled(config)` reads it the same way. Default `false`: nothing changes for sites that don't set it.
