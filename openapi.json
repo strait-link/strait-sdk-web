@@ -3,7 +3,7 @@
   "info": {
     "title": "Strait API",
     "version": "1.0.0",
-    "description": "Deep-linking + deferred-match API. Two keys, both in Dashboard → Get started: the **secret key** (`Authorization: Bearer st_live_…`, server-side only) for the link endpoints, and the **publishable key** (`publishableKey: \"st_pub_live_…\"` in the JSON body, safe in apps and websites) for /v1/match, /v1/referrer, /v1/resolve, /v1/lookup, /v1/open and /v1/event. Rotating the publishable key keeps the previous key working for 7 days; responses to the old key carry `Strait-Key-Deprecated: <ISO expiry>`, and after that it gets 401. Operations marked `x-internal: true` are used by the Strait dashboard or by Stripe and are not part of the public API. Errors are always JSON `{ \"error\": \"…\" }`: malformed JSON bodies get 400, unknown /v1 routes 404."
+    "description": "Deep-linking + deferred-match API. Two keys: the **secret key** (`Authorization: Bearer st_live_…`, server-side only; Dashboard → Settings → Keys) for the link endpoints, and the **publishable key** (`publishableKey: \"st_pub_live_…\"` in the JSON body, safe in apps and websites; Developer › Keys) for /v1/match, /v1/referrer, /v1/resolve, /v1/lookup, /v1/open and /v1/event. Rotating the publishable key keeps the previous key working for 7 days; responses to the old key carry `Strait-Key-Deprecated: <ISO expiry>`, and after that it gets 401. Operations marked `x-internal: true` are used by the Strait dashboard or by Stripe and are not part of the public API. Errors are always JSON `{ \"error\": \"…\" }`: malformed JSON bodies get 400, unknown /v1 routes 404."
   },
   "servers": [
     {
@@ -21,7 +21,7 @@
     },
     {
       "name": "Referrals",
-      "description": "Preview, not switched on yet: referral codes that ride on a tap and come back with the deferred match (secret key for the report)."
+      "description": "Referral codes that ride on a tap and come back with the deferred match; a referral.converted webhook per referred install (secret key for the report)."
     },
     {
       "name": "SDK",
@@ -48,6 +48,14 @@
       "description": "Dry runs and public checkers: simulate a tap, check App Links / Universal Links files, read a Live Tap Trace."
     },
     {
+      "name": "App setup",
+      "description": "Your app as Strait sees it (Android and iPhone ids, the files Strait hosts, the SDK it last heard from) and a check of the whole integration with a fix for each problem: built for AI coding agents (secret key, read-only)."
+    },
+    {
+      "name": "Uninstall tracking",
+      "description": "Off by default. Your app sends its push token; once a day Strait sends it one silent push with your own FCM / APNs credentials, and an app.uninstalled webhook goes out when the app is gone."
+    },
+    {
       "name": "Billing",
       "description": "Used by the Strait dashboard and by Stripe, Paddle and Razorpay. Not part of the public API."
     }
@@ -60,6 +68,48 @@
       }
     },
     "schemas": {
+      "UninstallTracking": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "android": {
+            "type": "object",
+            "properties": {
+              "configured": {
+                "type": "boolean"
+              },
+              "projectId": {
+                "type": "string"
+              },
+              "clientEmail": {
+                "type": "string"
+              }
+            }
+          },
+          "ios": {
+            "type": "object",
+            "properties": {
+              "configured": {
+                "type": "boolean"
+              },
+              "keyId": {
+                "type": "string"
+              },
+              "teamId": {
+                "type": "string"
+              },
+              "bundleId": {
+                "type": "string"
+              },
+              "sandbox": {
+                "type": "boolean"
+              }
+            }
+          }
+        }
+      },
       "WebhookDelivery": {
         "type": "object",
         "properties": {
@@ -218,6 +268,76 @@
           "webTapId": {
             "type": "boolean",
             "description": "This link's override of the workspace setting for strait_click on web pages (see NewLink). Absent = the workspace setting (on unless turned off)."
+          },
+          "noApp": {
+            "type": "string",
+            "enum": [
+              "store",
+              "website",
+              "ask"
+            ],
+            "description": "See NewLink. Absent = store."
+          },
+          "noAppIos": {
+            "type": "string",
+            "enum": [
+              "store",
+              "website",
+              "ask"
+            ],
+            "description": "See NewLink. Absent = noApp."
+          },
+          "noAppAndroid": {
+            "type": "string",
+            "enum": [
+              "store",
+              "website",
+              "ask"
+            ],
+            "description": "See NewLink. Absent = noApp."
+          },
+          "computerPage": {
+            "type": "boolean",
+            "description": "See NewLink. Absent = off."
+          },
+          "afterStop": {
+            "type": "string",
+            "enum": [
+              "newest",
+              "website"
+            ],
+            "description": "See NewLink. Absent = newest."
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 100,
+            "description": "The link's name for your team (the dashboard shows it instead of the slug). Not the chat preview's title."
+          },
+          "place": {
+            "type": "string",
+            "enum": [
+              "story",
+              "bio",
+              "whatsapp",
+              "youtube",
+              "facebook",
+              "push",
+              "email",
+              "sms",
+              "qr",
+              "banner",
+              "other"
+            ],
+            "description": "Where the link is shared (New link in the dashboard): Instagram story or bio, WhatsApp, YouTube, Facebook, an app notification, email, SMS, a QR poster, a website banner, or somewhere else. Results group by it."
+          },
+          "placeName": {
+            "type": "string",
+            "maxLength": 60,
+            "description": "Your own name for place other (\"our printed catalogue\")."
+          },
+          "goal": {
+            "type": "object",
+            "description": "This link's own goal (a marketplace's seller or buyer link), same shape as the workspace goal (GET /v1/workspace) without history. Absent = the workspace goal."
           },
           "description": {
             "type": "string"
@@ -398,7 +518,7 @@
           "referralCode": {
             "type": "string",
             "pattern": "^[A-Za-z0-9_-]{1,64}$",
-            "description": "Preview (referrals not switched on yet). Only in the POST /v1/links answer, and only when the code was saved. Not returned by the list, get or update endpoints yet."
+            "description": "Only in the POST /v1/links answer, and only when the code was saved. Not returned by the list, get or update endpoints yet."
           }
         }
       },
@@ -433,9 +553,79 @@
             "format": "uri",
             "description": "Desktop browsers go here instead of longUrl (https)."
           },
+          "noApp": {
+            "type": "string",
+            "enum": [
+              "store",
+              "website",
+              "ask"
+            ],
+            "description": "When the app isn't on the phone (J12). store (default): the store (iPhone: the Get the app page; Android: Google Play). website: the web page on every phone. ask: a page with Get the app and Continue on the website, the same size."
+          },
+          "noAppIos": {
+            "type": "string",
+            "enum": [
+              "store",
+              "website",
+              "ask"
+            ],
+            "description": "iPhone only: the same choice as noApp, for iPhones; wins over noApp there (book C10). Absent = noApp."
+          },
+          "noAppAndroid": {
+            "type": "string",
+            "enum": [
+              "store",
+              "website",
+              "ask"
+            ],
+            "description": "Android only: the same choice as noApp, for Android phones; wins over noApp and the workspace's Android setting there. Absent = noApp."
+          },
+          "computerPage": {
+            "type": "boolean",
+            "description": "true: a computer gets a page with a code to scan with the phone and Continue on the website (J13). Default false: the website at once."
+          },
+          "afterStop": {
+            "type": "string",
+            "enum": [
+              "newest",
+              "website"
+            ],
+            "description": "After expiresAt, the stopped-link page offers: newest (default) the workspace's newest live link (shown to anyone who taps the stopped link; never a password or taken-down link), then the website; website the website only (J3)."
+          },
           "webTapId": {
             "type": "boolean",
             "description": "Taps sent to a web page (desktopUrl, the fallbacks, longUrl as a web page, a country rule, the workspace fallback) get this tap's id added as strait_click=<tap id>, the same id the app hand-off and the Play referrer carry, so @straitlink/web (and the React Native / Flutter web builds) count a web open joined to the tap. Existing query params (UTMs included) are kept as they are. On by default for the workspace. false turns it off for this link (a page that rejects unknown query params); true keeps it on even when the workspace turned it off."
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 100,
+            "description": "Its name for your team, 1 to 100 characters (only your team sees it). Optional."
+          },
+          "place": {
+            "type": "string",
+            "enum": [
+              "story",
+              "bio",
+              "whatsapp",
+              "youtube",
+              "facebook",
+              "push",
+              "email",
+              "sms",
+              "qr",
+              "banner",
+              "other"
+            ],
+            "description": "Where the link is shared (New link in the dashboard): Instagram story or bio, WhatsApp, YouTube, Facebook, an app notification, email, SMS, a QR poster, a website banner, or somewhere else. Results group by it."
+          },
+          "placeName": {
+            "type": "string",
+            "maxLength": 60,
+            "description": "Your own name for place other (\"our printed catalogue\")."
+          },
+          "goal": {
+            "type": "object",
+            "description": "This link's own goal (a marketplace's seller or buyer link), same shape as the workspace goal (GET /v1/workspace) without history. Absent = the workspace goal."
           },
           "variants": {
             "type": "array",
@@ -472,6 +662,10 @@
             "type": "string",
             "format": "uri",
             "description": "Social preview image (https)."
+          },
+          "readPage": {
+            "type": "boolean",
+            "description": "POST /v1/links only (ignored in a batch). true: when the link has no title or image of its own, Strait reads the destination page once (2.5 s at most; https, public addresses only) and fills them from its og:title / og:image (else Twitter tags, else <title>). The answer then carries `pageRead` { title?, imageUrl? }: what was found. A page that fails never fails the save."
           },
           "campaign": {
             "type": "string",
@@ -583,7 +777,7 @@
           "referralCode": {
             "type": "string",
             "pattern": "^[A-Za-z0-9_-]{1,64}$",
-            "description": "Preview (referrals not switched on yet; until then the field is ignored). This link's referral code: 1 to 64 letters, digits, - or _. Every tap carries it unless the tap has its own ?strait_ref=; it comes back as `referralCode` in the deferred-match answer. Don't use an email address or phone number. Not accepted by the batch or update endpoints yet."
+            "description": "This link's referral code: 1 to 64 letters, digits, - or _. Every tap of this link carries it, even one with ?strait_ref= (that counts only on links without a code); it comes back as `referralCode` in the deferred-match answer. Don't use an email address or phone number. Also accepted per item by POST /v1/links/batch; not by the update endpoint yet. One link per code in a workspace, any case (409 naming the link that holds it); saved as you typed it."
           },
           "password": {
             "type": "string",
@@ -893,14 +1087,21 @@
             "additionalProperties": {
               "type": "number"
             },
-            "description": "Revenue after a tap: POST /v1/event values in the period that carry a tap of this slice (the tap may be older), per ISO currency (never summed across currencies)."
+            "description": "Revenue from the taps of this period: POST /v1/event values in the period whose tap is a live tap of the same period (the counting date of every number here), per ISO currency (never summed across currencies)."
+          },
+          "revenue_by_purchase_date": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "number"
+            },
+            "description": "Every POST /v1/event value in the period that carries a tap of this slice, whenever the tap was (the purchase date). Use it to match your own sales report; it can be higher than `revenue`."
           },
           "days": {
             "type": [
               "array",
               "null"
             ],
-            "description": "Taps and reached_screen per local day (`tz`) of the range, every day listed (zeros included); null for a range over 400 days. The days add up to steps 1 and 4.",
+            "description": "Taps and reached_screen per local day (`tz`) of the range, every day listed (zeros included); null for a range over 400 days. The days add up to steps 1 and 4. Each day also has opened_app, installs and revenue of the taps made that day (revenue on the day of its tap, so the days add up to `revenue`).",
             "items": {
               "type": "object",
               "properties": {
@@ -938,6 +1139,61 @@
           "expired_taps": {
             "type": "integer",
             "description": "Taps on expired links: in no step."
+          },
+          "by_channel": {
+            "type": "array",
+            "description": "Per channel (the place the tap came from; `direct` for none) of the live taps, biggest first: `clicked` (they add up to steps[0]), `reached_app` (opened the app = step 3 or 4), `goal` (taps that reached the goal; null without `goal`).",
+            "items": {
+              "type": "object",
+              "properties": {
+                "channel": {
+                  "type": "string"
+                },
+                "clicked": {
+                  "type": "integer"
+                },
+                "reached_app": {
+                  "type": "integer"
+                },
+                "goal": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                }
+              }
+            }
+          },
+          "goal_steps": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "description": "Null without `goal`. Else the goal's steps (your workspace goal's, when it has some) then the goal itself, in order: `count` = live taps of this view whose tap sent every one of these events up to this one (POST /v1/event with that tap's click), whenever it arrived, so each count is at most the one before. The goal's entry adds `revenue` per currency from its events.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "event": {
+                  "type": "string"
+                },
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "step",
+                    "goal"
+                  ]
+                },
+                "count": {
+                  "type": "integer"
+                },
+                "revenue": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "number"
+                  }
+                }
+              }
+            }
           }
         }
       },
@@ -1013,7 +1269,7 @@
               },
               "plan": {
                 "type": "object",
-                "description": "Free sees every number for 30 days; `locked` names what a paid plan adds (compare, campaign_results, csv, long_range).",
+                "description": "The plan in effect. Since 0216 (V13) every plan sees every number: `history_days` is null and `locked` is empty; both keys are kept for older readers.",
                 "properties": {
                   "id": {
                     "type": [
@@ -1048,7 +1304,7 @@
           },
           "billableTaps": {
             "type": "integer",
-            "description": "Of those, the taps that count toward your plan (a repeat of the same tap within seconds is not billed)."
+            "description": "Of those, the clicks that count toward your plan (a repeat of the same click within seconds is not billed)."
           },
           "appOpens": {
             "type": "integer",
@@ -1336,6 +1592,74 @@
           }
         }
       },
+      "Install": {
+        "type": "object",
+        "description": "One install (the first open of a new app install), matched to a tap or organic. Fields it does not have are null.",
+        "properties": {
+          "openId": {
+            "type": "string"
+          },
+          "installedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "platform": {
+            "type": "string",
+            "example": "android"
+          },
+          "matched": {
+            "type": "boolean",
+            "description": "true when the install was tied to a tap"
+          },
+          "matchMethod": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "example": "install_referrer"
+          },
+          "linkId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "slug": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "clickId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "appVersion": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sdkVersion": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "referrerUtm": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "The Google Play install referrer campaign the Android SDK sent (utmSource, utmMedium, utmCampaign, utmTerm, utmContent), else null",
+            "additionalProperties": {
+              "type": "string"
+            }
+          }
+        }
+      },
       "AppLinksFinding": {
         "type": "object",
         "properties": {
@@ -1389,11 +1713,50 @@
         },
         "description": "Present only when matched (absent otherwise, never null): how this install was matched and how sure we are, in plain terms. install_referrer / clipboard = exact (Google Play or a single-use paste token named the tap). fingerprint = an iPhone device-signal match (matchMethod exact_ext or exact_core): probable, because two people with the same iPhone model on one network look alike; high is reserved for the scored matcher's top band once it is enabled. test = a test-mode answer (always probable: the newest tap in the window, not proof of this device). Gate sensitive deep links (referral rewards, invites) on exact. Can be absent on a replay of an install recorded before Oct 2026. matchMethod and confidence are unchanged."
       },
+      "AppUpdate": {
+        "type": "object",
+        "description": "J15: only when the workspace set a lowest app version (Apps page). Per OS: the lowest version its links need and the store listing to update from. The SDK compares it with the running app and shows \"Update the app to see this\" instead of opening an older app on the wrong page.",
+        "properties": {
+          "ios": {
+            "type": "object",
+            "properties": {
+              "minVersion": {
+                "type": "string",
+                "example": "4.0"
+              },
+              "storeUrl": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "minVersion"
+            ]
+          },
+          "android": {
+            "type": "object",
+            "properties": {
+              "minVersion": {
+                "type": "string",
+                "example": "3.10"
+              },
+              "storeUrl": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "minVersion"
+            ]
+          }
+        }
+      },
       "MatchResult": {
         "type": "object",
         "properties": {
           "matched": {
             "type": "boolean"
+          },
+          "appUpdate": {
+            "$ref": "#/components/schemas/AppUpdate"
           },
           "longUrl": {
             "type": [
@@ -1418,7 +1781,7 @@
               "test",
               "none"
             ],
-            "description": "How it matched. 'clipboard' = a claimed paste-handoff token (POST /v1/handoff/claim). 'test' = test mode: a debug re-check (record:false) answered from the workspace's open test window (Dashboard -> Get started -> Test mode). 'scored' is reserved for the scored iPhone matcher, which is not enabled yet."
+            "description": "How it matched. 'clipboard' = a claimed paste-handoff token (POST /v1/handoff/claim). 'test' = test mode: a debug re-check (record:false) answered from the workspace's open test window (Dashboard -> Setup -> Test a link). 'scored' is reserved for the scored iPhone matcher, which is not enabled yet."
           },
           "confidence": {
             "type": [
@@ -1443,7 +1806,7 @@
           "referralCode": {
             "type": "string",
             "pattern": "^[A-Za-z0-9_-]{1,64}$",
-            "description": "Preview (referrals not switched on yet). Present only when matched and the tap carried a referral code: the tap's ?strait_ref=, else its link's referralCode. Absent otherwise (never null). The SDKs pass it to your app as `referralCode` on the deferred link (contract B21)."
+            "description": "Present only when matched and the tap carried a referral code: the tap's ?strait_ref=, else its link's referralCode. Absent otherwise (never null). The SDKs pass it to your app as `referralCode` on the deferred link (contract B21)."
           },
           "test": {
             "type": "boolean",
@@ -1674,7 +2037,7 @@
             "description": "Missing or invalid secret key"
           },
           "402": {
-            "description": "Plan limit reached (this month's new links, or taps over twice the plan). Existing links keep working. Body: `{ error, reason: \"links\" | \"clicks\", upgradeUrl }` (\"clicks\" = the monthly tap limit)."
+            "description": "Plan limit reached (this month's new links, or clicks over twice the plan). Existing links keep working. Body: `{ error, reason: \"links\" | \"clicks\", upgradeUrl }` (\"clicks\" = the monthly click limit)."
           },
           "409": {
             "description": "An active link with this slug already exists in this workspace, or `idempotency_key_in_use`: a request with the same Idempotency-Key is still running (Retry-After: 1)"
@@ -2029,6 +2392,108 @@
                       "null"
                     ],
                     "description": "strait_click on web pages for this link (see NewLink); null = follow the workspace setting."
+                  },
+                  "noApp": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "enum": [
+                      "store",
+                      "website",
+                      "ask",
+                      null
+                    ],
+                    "description": "See NewLink; null = the store (default)."
+                  },
+                  "noAppIos": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "enum": [
+                      "store",
+                      "website",
+                      "ask",
+                      null
+                    ],
+                    "description": "See NewLink; null = follow noApp."
+                  },
+                  "noAppAndroid": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "enum": [
+                      "store",
+                      "website",
+                      "ask",
+                      null
+                    ],
+                    "description": "See NewLink; null = follow noApp."
+                  },
+                  "computerPage": {
+                    "type": [
+                      "boolean",
+                      "null"
+                    ],
+                    "description": "See NewLink; null = off."
+                  },
+                  "afterStop": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "enum": [
+                      "newest",
+                      "website",
+                      null
+                    ],
+                    "description": "See NewLink; null = newest (default)."
+                  },
+                  "name": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 100,
+                    "description": "Its name for your team; null = show the slug."
+                  },
+                  "place": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "enum": [
+                      "story",
+                      "bio",
+                      "whatsapp",
+                      "youtube",
+                      "facebook",
+                      "push",
+                      "email",
+                      "sms",
+                      "qr",
+                      "banner",
+                      "other",
+                      null
+                    ],
+                    "description": "Where it is shared (see NewLink); null = not chosen. A new place clears placeName."
+                  },
+                  "placeName": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 60,
+                    "description": "With place other only."
+                  },
+                  "goal": {
+                    "type": [
+                      "object",
+                      "null"
+                    ],
+                    "description": "This link's own goal (see NewLink); null = the workspace goal."
                   },
                   "countryRules": {
                     "type": [
@@ -2494,7 +2959,7 @@
         "tags": [
           "Analytics"
         ],
-        "description": "Taps, app opens, installs, conversions and revenue for your workspace in [from, to), for every link or one, optionally grouped by day, channel, link, platform, campaign, country or one of the five UTM tags. The numbers use the same definitions as the dashboard. Each item counts at its own time (a tap at its tap time, an install at its install time); days are UTC. Secret key only (a publishable key gets 401). At most 92 days per call and 30 calls a minute per workspace (429 with Retry-After).",
+        "description": "Taps, app opens, installs, conversions and revenue for your workspace in [from, to), for every link or one, optionally grouped by day, channel, link, platform, campaign, country or one of the five UTM tags. The numbers use the same definitions as the dashboard. Each item counts at its own time (a tap at its tap time, an install at its install time); days, months and weekday blocks are cut in `tz` (default UTC). With `goal`, conversions and revenue count only that event. Secret key only (a publishable key gets 401). At most 92 days per call and 30 calls a minute per workspace (429 with Retry-After).",
         "security": [
           {
             "bearerAuth": []
@@ -2532,10 +2997,30 @@
             }
           },
           {
+            "name": "tz",
+            "in": "query",
+            "required": false,
+            "description": "IANA time zone for group=day, month, link_day and dow_3h (your business day). Default UTC.",
+            "schema": {
+              "type": "string",
+              "example": "Asia/Kolkata"
+            }
+          },
+          {
+            "name": "goal",
+            "in": "query",
+            "required": false,
+            "description": "An event name (as your app sends it to POST /v1/event, e.g. `purchase`): conversions and revenue count only this event. Default: the link's own goal (with `link`), else your workspace goal (Settings) with its aliases, else every event.",
+            "schema": {
+              "type": "string",
+              "maxLength": 64
+            }
+          },
+          {
             "name": "group",
             "in": "query",
             "required": false,
-            "description": "Split the numbers into rows. Default none (totals only). `campaign` is the link's campaign (as in the dashboard). `country` is the visitor's country from their network address (2-letter code; taps since 5 Nov 2026). `utm_source`, `utm_medium`, `utm_campaign`, `utm_term`, `utm_content` are the tap's UTM tags: the ones on the tapped link (`?utm_medium=story`), else the ones in its destination URL (taps since 5 Nov 2026; utm_source as tagged, where `channel` is cleaned and also uses the app or site the tap came from). App opens, installs and conversions take the country and UTM tags of the tap they came from. `app_version` and `sdk_version` are the app's and the Strait SDK's version an app open or install itself reported (`appVersion` / `sdkVersion`, accepted since 5 Nov 2026 from SDKs that send them); taps and conversions have no version, so they count under `null`, as do opens that sent none.",
+            "description": "Split the numbers into rows. Default none (totals only). `campaign` is the link's campaign (as in the dashboard). `country` is the visitor's country from their network address (2-letter code; taps since 5 Nov 2026). `utm_source`, `utm_medium`, `utm_campaign`, `utm_term`, `utm_content` are the tap's UTM tags: the ones on the tapped link (`?utm_medium=story`), else the ones in its destination URL (taps since 5 Nov 2026; utm_source as tagged, where `channel` is cleaned and also uses the app or site the tap came from). App opens, installs and conversions take the country and UTM tags of the tap they came from. `app_version` and `sdk_version` are the app's and the Strait SDK's version an app open or install itself reported (`appVersion` / `sdkVersion`, accepted since 5 Nov 2026 from SDKs that send them); taps and conversions have no version, so they count under `null`, as do opens that sent none. `month` is `YYYY-MM`, `link_day` is `<link id> YYYY-MM-DD` (one row per link per day), `dow_3h` is `<weekday 1-7, Monday = 1> <first hour of the 3-hour block, 00 to 21>`; all three and `day` are cut in `tz`.",
             "schema": {
               "type": "string",
               "enum": [
@@ -2552,7 +3037,10 @@
                 "utm_term",
                 "utm_content",
                 "app_version",
-                "sdk_version"
+                "sdk_version",
+                "month",
+                "link_day",
+                "dow_3h"
               ],
               "default": "none"
             }
@@ -2576,9 +3064,14 @@
                     },
                     "timezone": {
                       "type": "string",
-                      "enum": [
-                        "UTC"
-                      ]
+                      "description": "The `tz` the rows are cut in (UTC by default)."
+                    },
+                    "goal": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "description": "The goal event counted (asked for, or the saved one), or null (every event counts)."
                     },
                     "link": {
                       "type": [
@@ -2603,7 +3096,10 @@
                         "utm_term",
                         "utm_content",
                         "app_version",
-                        "sdk_version"
+                        "sdk_version",
+                        "month",
+                        "link_day",
+                        "dow_3h"
                       ]
                     },
                     "totals": {
@@ -2673,7 +3169,7 @@
             }
           },
           "400": {
-            "description": "Bad from / to (or a range over 92 days), unknown group, malformed link"
+            "description": "Bad from / to (or a range over 92 days), unknown group, malformed link, tz or goal"
           },
           "401": {
             "description": "Missing or invalid secret key, or a publishable key"
@@ -2772,6 +3268,16 @@
                 "0",
                 "1"
               ]
+            }
+          },
+          {
+            "name": "goal",
+            "in": "query",
+            "required": false,
+            "description": "An event name (as your app sends it, e.g. `purchase`): adds `goal_steps` and `by_channel[].goal`. Default: the link's own goal (with `link_id`), else your workspace goal (Settings, with its steps and aliases), else none.",
+            "schema": {
+              "type": "string",
+              "maxLength": 64
             }
           }
         ],
@@ -3007,6 +3513,21 @@
                     "installs": 0
                   },
                   "website_opens": 0,
+                  "by_channel": [
+                    {
+                      "channel": "whatsapp",
+                      "clicked": 1802,
+                      "reached_app": 412,
+                      "goal": null
+                    },
+                    {
+                      "channel": "direct",
+                      "clicked": 1530,
+                      "reached_app": 211,
+                      "goal": null
+                    }
+                  ],
+                  "goal_steps": null,
                   "previous": null,
                   "plan": {
                     "id": "starter",
@@ -3018,7 +3539,7 @@
             }
           },
           "400": {
-            "description": "Bad from / to (or a range over 92 days), tz, link_id, campaign, channel or compare"
+            "description": "Bad from / to (or a range over 92 days), tz, link_id, campaign, channel, compare or goal"
           },
           "401": {
             "description": "Missing or invalid secret key, or a publishable key"
@@ -3098,6 +3619,16 @@
               "type": "string",
               "pattern": "^[a-zA-Z0-9_-]{1,64}$"
             }
+          },
+          {
+            "name": "clickId",
+            "in": "query",
+            "required": false,
+            "description": "Only this one tap: its click id (the `strait_click` parameter, webhook `clickId`)",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
           }
         ],
         "responses": {
@@ -3175,6 +3706,119 @@
         }
       }
     },
+    "/v1/installs": {
+      "get": {
+        "summary": "List installs",
+        "operationId": "listInstalls",
+        "tags": [
+          "Analytics"
+        ],
+        "description": "Every install, matched to a tap or organic, oldest first, as cursor pages: `{ installs, nextCursor }`; pass `nextCursor` back as `cursor` until it is null. The same rows as GET /v1/export?part=installs, for syncing into your own tools. Plain app opens are not installs (they are on each tap in GET /v1/taps). Secret key with `read` or `full` access; 30 reads a minute per workspace, shared with GET /v1/taps and GET /v1/events.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "1–100, default 50",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "description": "`nextCursor` from the previous page",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "description": "Inclusive start of the install time: ISO date (UTC), ISO date-time or epoch ms",
+            "schema": {
+              "type": "string",
+              "example": "2026-10-01"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "description": "Exclusive end, same formats",
+            "schema": {
+              "type": "string",
+              "example": "2026-11-01"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A page of installs",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "installs": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Install"
+                      }
+                    },
+                    "nextCursor": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  }
+                },
+                "example": {
+                  "installs": [
+                    {
+                      "openId": "o_lx3k2a_9f8e7d6c5f01",
+                      "installedAt": "2026-10-01T10:03:12.000Z",
+                      "platform": "android",
+                      "matched": true,
+                      "matchMethod": "install_referrer",
+                      "linkId": "lnk_5f0c2a8e-3b1d-4f6a-9c7e-2d8b1a0e4f63",
+                      "slug": "summer",
+                      "clickId": "9a1c7e52-4b3d-4f8e-a1c2-7d6e5f4a3b21",
+                      "appVersion": "4.1.0",
+                      "sdkVersion": "0.8.1",
+                      "referrerUtm": null
+                    }
+                  ],
+                  "nextCursor": null
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad limit, cursor or from / to"
+          },
+          "401": {
+            "description": "Missing or invalid secret key, or a publishable key"
+          },
+          "403": {
+            "description": "The key is limited to links"
+          },
+          "429": {
+            "description": "Over 30 reads a minute for this workspace (Retry-After)"
+          }
+        }
+      }
+    },
     "/v1/events": {
       "get": {
         "summary": "List conversion events",
@@ -3237,6 +3881,16 @@
             "schema": {
               "type": "string",
               "maxLength": 64
+            }
+          },
+          {
+            "name": "clickId",
+            "in": "query",
+            "required": false,
+            "description": "Only this tap's events: its click id",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
             }
           }
         ],
@@ -3306,7 +3960,7 @@
         "tags": [
           "Analytics"
         ],
-        "description": "Where your workspace stands against its plan this calendar month (IST, India Standard Time, UTC+05:30): billed taps and new links, and what the plan includes (null = no limit). `level` is ok, warn from 80 % of the included taps, over from 100 %. Over your plan, links and deferred matching keep working: nothing here ever stops a redirect. `new_links_paused` is true at twice the included taps or at the plan's new-link limit; creating a link then answers 402 until you upgrade or the month ends. Secret key only (a publishable key gets 401); 30 calls a minute per workspace (429 with Retry-After).",
+        "description": "Where your workspace stands against its plan this calendar month (IST, India Standard Time, UTC+05:30): billed clicks (the `taps` field) and new links, and what the plan includes (null = no limit). `level` is ok, warn from 80 % of the included clicks, over from 100 %. Over your plan, links and deferred matching keep working: nothing here ever stops a redirect. `new_links_paused` is true at twice the included clicks or at the plan's new-link limit; creating a link then answers 402 until you upgrade or the month ends. Secret key only (a publishable key gets 401); 30 calls a minute per workspace (429 with Retry-After).",
         "security": [
           {
             "bearerAuth": []
@@ -3373,6 +4027,14 @@
                     },
                     "new_links_paused": {
                       "type": "boolean"
+                    },
+                    "wait_lifted_until": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "date-time",
+                      "description": "Set for 7 days after Talk to us in the dashboard: new links are not held until then."
                     }
                   }
                 },
@@ -3481,6 +4143,92 @@
                         }
                       }
                     },
+                    "goal": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "description": "What counts as a win (Dashboard → Settings → Your goal); null = no goal set. `event` is the app event counted, `word` / `one` its plain words, `value` whether its value is the money line, `steps` up to two steps before it, `history` each time the counted event changed.",
+                      "properties": {
+                        "event": {
+                          "type": "string",
+                          "example": "purchase"
+                        },
+                        "word": {
+                          "type": "string",
+                          "example": "orders"
+                        },
+                        "one": {
+                          "type": "string",
+                          "example": "order"
+                        },
+                        "value": {
+                          "type": "boolean"
+                        },
+                        "steps": {
+                          "type": "array",
+                          "maxItems": 2,
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "event": {
+                                "type": "string"
+                              },
+                              "word": {
+                                "type": "string"
+                              }
+                            }
+                          }
+                        },
+                        "history": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "at": {
+                                "type": "string",
+                                "format": "date-time"
+                              },
+                              "event": {
+                                "type": "string"
+                              }
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "timeZone": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "example": "Asia/Kolkata",
+                      "description": "The business time zone (IANA); null = not chosen (India time)."
+                    },
+                    "currency": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "example": "INR",
+                      "description": "ISO 4217; null = not chosen (₹)."
+                    },
+                    "business": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "description": "What sign-up learnt: `website` (https) and `creators` (works with creators); null = not asked yet.",
+                      "properties": {
+                        "website": {
+                          "type": "string",
+                          "format": "uri"
+                        },
+                        "creators": {
+                          "type": "boolean"
+                        }
+                      }
+                    },
                     "qrStyles": {
                       "type": "array",
                       "description": "Saved QR styles, up to 12. Pass an `id` as `preset` to GET /v1/links/{slug}/qr or GET /v1/qr.zip. Null colour / logo = the workspace default.",
@@ -3544,14 +4292,463 @@
         }
       }
     },
+    "/v1/app": {
+      "get": {
+        "summary": "Read the app setup",
+        "operationId": "getAppSetup",
+        "tags": [
+          "App setup"
+        ],
+        "description": "Your app as Strait sees it, so an AI coding agent can compare it with the app's build files: the Android package, signing fingerprints and scheme; the iPhone Team ID, bundle ID and App Store ID; every host Strait serves your links on (`<handle>.strait.link` and verified custom domains) with the assetlinks.json and apple-app-site-association it publishes there and whether the scheduled check (every few minutes) found each one served correctly (`served`: null = not checked yet); and, per platform, the SDK that sent the newest app open among your newest 1,000 opens of the last 30 days (`lastSeenAt`: the newest app open; `reported`: the newest version sent; `sdk` is null when the version alone can't tell which SDK). Changes are made in Dashboard › Setup › Your apps (`setupUrl`). Nothing secret is returned. Secret key with `read` or `full` access; 30 calls a minute per workspace.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The app setup",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "android": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "packageName": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "sha256Fingerprints": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "scheme": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "appLinksReady": {
+                          "type": "boolean",
+                          "description": "A package and at least one valid fingerprint: assetlinks.json is published"
+                        }
+                      }
+                    },
+                    "ios": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "teamId": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "bundleId": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "appId": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "example": "ABCDE12345.com.hilltop.shoes"
+                        },
+                        "appStoreId": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "appClipBundleId": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "universalLinksReady": {
+                          "type": "boolean",
+                          "description": "A valid Team ID and bundle ID: apple-app-site-association is published"
+                        }
+                      }
+                    },
+                    "domains": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "host": {
+                            "type": "string",
+                            "example": "hilltop.strait.link"
+                          },
+                          "kind": {
+                            "type": "string",
+                            "enum": [
+                              "link",
+                              "custom"
+                            ]
+                          },
+                          "files": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "platform": {
+                                  "type": "string",
+                                  "enum": [
+                                    "android",
+                                    "ios"
+                                  ]
+                                },
+                                "url": {
+                                  "type": "string"
+                                },
+                                "served": {
+                                  "type": [
+                                    "boolean",
+                                    "null"
+                                  ]
+                                },
+                                "since": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ],
+                                  "format": "date-time"
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "filesCheckedAt": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "date-time"
+                    },
+                    "sdk": {
+                      "type": "object",
+                      "description": "Per platform (android, ios, web): the newest app open's SDK, or null when none in the window",
+                      "additionalProperties": {
+                        "type": [
+                          "object",
+                          "null"
+                        ],
+                        "properties": {
+                          "sdk": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "example": "react-native"
+                          },
+                          "version": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "example": "0.11.2"
+                          },
+                          "reported": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "description": "As the newest open that sent a version sent it; null = none did"
+                          },
+                          "versionSeenAt": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "format": "date-time"
+                          },
+                          "lastSeenAt": {
+                            "type": "string",
+                            "format": "date-time",
+                            "description": "The newest app open, with or without a version"
+                          }
+                        }
+                      }
+                    },
+                    "sdkWindow": {
+                      "type": "object",
+                      "properties": {
+                        "days": {
+                          "type": "integer"
+                        },
+                        "newestOpens": {
+                          "type": "integer"
+                        }
+                      }
+                    },
+                    "setupUrl": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "example": {
+                  "android": {
+                    "packageName": "com.hilltop.shoes",
+                    "sha256Fingerprints": [
+                      "AA:BB:…:99"
+                    ],
+                    "scheme": "hilltop",
+                    "appLinksReady": true
+                  },
+                  "ios": {
+                    "teamId": "ABCDE12345",
+                    "bundleId": "com.hilltop.shoes",
+                    "appId": "ABCDE12345.com.hilltop.shoes",
+                    "appStoreId": "1234567890",
+                    "appClipBundleId": null,
+                    "universalLinksReady": true
+                  },
+                  "domains": [
+                    {
+                      "host": "hilltop.strait.link",
+                      "kind": "link",
+                      "files": [
+                        {
+                          "platform": "android",
+                          "url": "https://hilltop.strait.link/.well-known/assetlinks.json",
+                          "served": true,
+                          "since": "2026-11-01T09:00:00.000Z"
+                        },
+                        {
+                          "platform": "ios",
+                          "url": "https://hilltop.strait.link/.well-known/apple-app-site-association",
+                          "served": true,
+                          "since": "2026-11-01T09:00:00.000Z"
+                        }
+                      ]
+                    }
+                  ],
+                  "filesCheckedAt": "2026-11-09T11:55:00.000Z",
+                  "sdk": {
+                    "android": {
+                      "sdk": "react-native",
+                      "version": "0.11.2",
+                      "reported": "react-native/0.11.2",
+                      "versionSeenAt": "2026-11-09T10:02:11.000Z",
+                      "lastSeenAt": "2026-11-09T10:02:11.000Z"
+                    },
+                    "ios": null,
+                    "web": null
+                  },
+                  "sdkWindow": {
+                    "days": 30,
+                    "newestOpens": 1000
+                  },
+                  "setupUrl": "https://app.straitlink.in/setup#apps"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid secret key, or a publishable key"
+          },
+          "403": {
+            "description": "The key is limited to links"
+          },
+          "429": {
+            "description": "Over 30 calls a minute for this workspace (Retry-After)"
+          }
+        }
+      }
+    },
+    "/v1/app/verify": {
+      "get": {
+        "summary": "Check the app integration",
+        "operationId": "verifyAppSetup",
+        "tags": [
+          "App setup"
+        ],
+        "description": "Runs the checks behind Dashboard › Setup › Integration health and answers each as `pass`, `warn`, `fail`, `unknown` (could not check just now) or `skip` (not used), with a plain-words `fix`: the Android and iPhone app details; each hosted app file, fetched live from every host (falls back to the scheduled check, labelled, when the fetch itself fails); whether your app has reported in the last 24 hours; whether the SDK it runs misses a fix (last 14 days); whether app opens from a link found their link; and webhook delivery (last 7 days). `ok` is true when nothing failed. Read-only. Secret key with `read` or `full` access; 6 calls a minute per workspace.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The checks",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    },
+                    "checkedAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "summary": {
+                      "type": "object",
+                      "properties": {
+                        "pass": {
+                          "type": "integer"
+                        },
+                        "warn": {
+                          "type": "integer"
+                        },
+                        "fail": {
+                          "type": "integer"
+                        },
+                        "unknown": {
+                          "type": "integer"
+                        },
+                        "skip": {
+                          "type": "integer"
+                        }
+                      }
+                    },
+                    "checks": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "example": "android_app",
+                            "description": "android_app, ios_app, app_file.<android|ios>.<host>, sdk_connected, sdk_current or sdk_current.<platform>.<version seen>, link_opens, webhooks"
+                          },
+                          "status": {
+                            "type": "string",
+                            "enum": [
+                              "pass",
+                              "warn",
+                              "fail",
+                              "unknown",
+                              "skip"
+                            ]
+                          },
+                          "title": {
+                            "type": "string"
+                          },
+                          "detail": {
+                            "type": "string"
+                          },
+                          "fix": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "host": {
+                            "type": "string"
+                          },
+                          "platform": {
+                            "type": "string",
+                            "enum": [
+                              "android",
+                              "ios"
+                            ]
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "ok": false,
+                  "checkedAt": "2026-11-09T12:00:00.000Z",
+                  "summary": {
+                    "pass": 3,
+                    "warn": 0,
+                    "fail": 1,
+                    "unknown": 0,
+                    "skip": 2
+                  },
+                  "checks": [
+                    {
+                      "id": "android_app",
+                      "status": "pass",
+                      "title": "Android app details are complete",
+                      "detail": "Package com.hilltop.shoes with 1 signing fingerprint(s).",
+                      "fix": null
+                    },
+                    {
+                      "id": "ios_app",
+                      "status": "skip",
+                      "title": "No iPhone app",
+                      "detail": "Only an Android app is set up.",
+                      "fix": null
+                    },
+                    {
+                      "id": "app_file.android.hilltop.strait.link",
+                      "status": "pass",
+                      "title": "Android file served correctly on hilltop.strait.link",
+                      "detail": "The Android file (https://hilltop.strait.link/.well-known/assetlinks.json) was fetched just now and is what phones expect.",
+                      "fix": null,
+                      "host": "hilltop.strait.link",
+                      "platform": "android"
+                    },
+                    {
+                      "id": "sdk_connected",
+                      "status": "fail",
+                      "title": "Your app has not reported to Strait yet",
+                      "detail": "No app open has reached Strait from the SDK, so installs and opens are not counted and deferred links cannot be delivered.",
+                      "fix": "Install the Strait SDK, initialise it at app start with the workspace's publishable key (Dashboard › Setup), then open the app once on a phone. Docs: https://straitlink.in/docs/sdks/"
+                    },
+                    {
+                      "id": "sdk_current",
+                      "status": "skip",
+                      "title": "Is your SDK current?",
+                      "detail": "No SDK has reported yet.",
+                      "fix": null
+                    },
+                    {
+                      "id": "link_opens",
+                      "status": "skip",
+                      "title": "Do app opens from a link find their link?",
+                      "detail": "No app opens from a link in the last 7 days.",
+                      "fix": null
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid secret key, or a publishable key"
+          },
+          "403": {
+            "description": "The key is limited to links"
+          },
+          "429": {
+            "description": "Over 6 calls a minute for this workspace (Retry-After)"
+          }
+        }
+      }
+    },
     "/v1/referrals": {
       "get": {
-        "summary": "Read the referral report (preview)",
+        "summary": "Read the referral report",
         "operationId": "getReferrals",
         "tags": [
           "Referrals"
         ],
-        "description": "Preview, not switched on yet: until referrals are switched on for the API, this answers 404 like any unknown /v1 route, and the fields may change before then. For each referral code in [from, to): the taps that carried it and the referred installs (an install that opened and matched a tap with that code, at most one per tap). A tap counts at its tap time, a referred install at its first open; days are UTC. Most conversions first. Secret key only (a publishable key gets 401). At most 92 days per call and 30 calls a minute per workspace (429 with Retry-After). Each new referred install also fires the `referral.converted` webhook.",
+        "description": "For each referral code in [from, to): the taps that carried it and the referred installs (an install that opened and matched a tap with that code, at most one per tap). A tap counts at its tap time, a referred install at its first open; days are UTC. Most conversions first. Secret key only (a publishable key gets 401). At most 92 days per call and 30 calls a minute per workspace (429 with Retry-After). Each new referred install also fires the `referral.converted` webhook.",
         "security": [
           {
             "bearerAuth": []
@@ -3587,13 +4784,6 @@
                 "schema": {
                   "type": "object",
                   "properties": {
-                    "preview": {
-                      "type": "boolean",
-                      "enum": [
-                        true
-                      ],
-                      "description": "Always true while referrals are a preview."
-                    },
                     "from": {
                       "type": "string",
                       "format": "date-time"
@@ -3660,7 +4850,6 @@
                   }
                 },
                 "example": {
-                  "preview": true,
                   "from": "2026-10-01T00:00:00.000Z",
                   "to": "2026-11-01T00:00:00.000Z",
                   "timezone": "UTC",
@@ -3696,7 +4885,7 @@
             "description": "Missing or invalid secret key, or a publishable key"
           },
           "404": {
-            "description": "Referrals are not switched on"
+            "description": "Referrals are switched off on this engine (REFERRALS=off)"
           },
           "429": {
             "description": "Over 30 calls a minute for this workspace"
@@ -3758,9 +4947,35 @@
                     "example": "0.9.0",
                     "description": "The Strait SDK version, kept on the open. Same rule as appVersion."
                   },
+                  "installReferrer": {
+                    "type": "string",
+                    "maxLength": 4096,
+                    "example": "utm_source=google&utm_medium=cpc&utm_campaign=diwali",
+                    "description": "Android: the raw Google Play install referrer string (InstallReferrerClient). Only its utm_source / utm_medium / utm_campaign / utm_term / utm_content are kept on the install (each decoded, trimmed, at most 100 characters); everything else (gclid, strait_link…) is dropped, never stored. Over 4096 characters or not a string: ignored, never an error. Listed in GET /v1/export?part=installs."
+                  },
+                  "metaInstallReferrer": {
+                    "type": "object",
+                    "description": "Android (GAP-16): Meta's install referrer, read by the SDK from the Facebook / Instagram / Facebook Lite app (content provider). An install from a Meta ad then gets utm_source facebook or instagram and utm_medium paid_social (paid_social_view for a view); with the Install Referrer Decryption Key saved on the workspace's Meta integration, also the campaign, ad set and ad. Malformed: ignored, never an error.",
+                    "properties": {
+                      "referrer": {
+                        "type": "string",
+                        "maxLength": 4096,
+                        "description": "The provider's install_referrer column, as read."
+                      },
+                      "clickThrough": {
+                        "type": "boolean",
+                        "description": "The provider's is_ct column: true = a click, false = a view."
+                      }
+                    }
+                  },
+                  "asaToken": {
+                    "type": "string",
+                    "maxLength": 4096,
+                    "description": "iPhone (GAP-3): the AdServices attribution token (AAAttribution.attributionToken(), iOS 14.3+). Strait asks Apple in the background whether Apple Search Ads brought the install; if so the install gets utm_source apple_search_ads, utm_medium search_ads, utm_campaign = campaign id, utm_content = ad group id, utm_term = keyword id. The token is never stored. Malformed: ignored, never an error."
+                  },
                   "record": {
                     "type": "boolean",
-                    "description": "false = a read only (SDK checkDeferred): answer the match, record no install, open or webhook. Omit for the real first-launch check. While the workspace's test window is open (Dashboard -> Get started -> Test mode, 15 minutes), a read only gets the newest tap since the window opened, once (matchMethod test, test:true)."
+                    "description": "false = a read only (SDK checkDeferred): answer the match, record no install, open or webhook. Omit for the real first-launch check. While the workspace's test window is open (Dashboard -> Setup -> Test a link, 15 minutes), a read only gets the newest tap since the window opened, once (matchMethod test, test:true)."
                   }
                 }
               },
@@ -4039,6 +5254,32 @@
                     "example": "0.9.0",
                     "description": "The Strait SDK version, kept on the open. Same rule as appVersion."
                   },
+                  "installReferrer": {
+                    "type": "string",
+                    "maxLength": 4096,
+                    "example": "utm_source=google&utm_medium=cpc&utm_campaign=diwali",
+                    "description": "Android: the raw Google Play install referrer string (InstallReferrerClient). Only its utm_source / utm_medium / utm_campaign / utm_term / utm_content are kept on the install (each decoded, trimmed, at most 100 characters); everything else (gclid, strait_link…) is dropped, never stored. Over 4096 characters or not a string: ignored, never an error. Listed in GET /v1/export?part=installs."
+                  },
+                  "metaInstallReferrer": {
+                    "type": "object",
+                    "description": "Android (GAP-16): Meta's install referrer, read by the SDK from the Facebook / Instagram / Facebook Lite app (content provider). An install from a Meta ad then gets utm_source facebook or instagram and utm_medium paid_social (paid_social_view for a view); with the Install Referrer Decryption Key saved on the workspace's Meta integration, also the campaign, ad set and ad. Malformed: ignored, never an error.",
+                    "properties": {
+                      "referrer": {
+                        "type": "string",
+                        "maxLength": 4096,
+                        "description": "The provider's install_referrer column, as read."
+                      },
+                      "clickThrough": {
+                        "type": "boolean",
+                        "description": "The provider's is_ct column: true = a click, false = a view."
+                      }
+                    }
+                  },
+                  "asaToken": {
+                    "type": "string",
+                    "maxLength": 4096,
+                    "description": "iPhone (GAP-3): the AdServices attribution token (AAAttribution.attributionToken(), iOS 14.3+). Strait asks Apple in the background whether Apple Search Ads brought the install; if so the install gets utm_source apple_search_ads, utm_medium search_ads, utm_campaign = campaign id, utm_content = ad group id, utm_term = keyword id. The token is never stored. Malformed: ignored, never an error."
+                  },
                   "record": {
                     "type": "boolean",
                     "description": "false = a read only (SDK checkDeferred): answer the match, record no install, open or webhook. Omit for the real first-launch check."
@@ -4117,6 +5358,13 @@
                   "openId": {
                     "type": "string"
                   },
+                  "route": {
+                    "type": "string",
+                    "enum": [
+                      "push"
+                    ],
+                    "description": "Send 'push' when a push notification carried this link (SDK handlePushOpen, contract B32); left out = a link the OS opened (app_link)."
+                  },
                   "appState": {
                     "type": "string",
                     "enum": [
@@ -4166,7 +5414,7 @@
         },
         "responses": {
           "200": {
-            "description": "{ matched, longUrl?, linkId?, slug?, clickId?, reason?, recorded? } — reason: not_found | link_unavailable (blocked for abuse or an unsafe destination) | expired | not_live (scheduled, before go-live) | password_protected | long_link (an old page.link long link: read its link= in the app). clickId (when matched) is the id of the tap this open recorded; send it with conversion events (/v1/event `clickId`).",
+            "description": "{ matched, longUrl?, linkId?, slug?, clickId?, reason?, recorded? }. reason: not_found | link_unavailable (blocked for abuse or an unsafe destination) | expired | not_live (scheduled, before go-live) | password_protected | long_link (an old page.link long link: read its link= in the app). clickId (when matched) is the id of the tap this open recorded; send it with conversion events (/v1/event `clickId`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -4202,6 +5450,9 @@
                     "recorded": {
                       "type": "boolean",
                       "description": "With openId: whether the open was recorded (false = retry via /v1/open)."
+                    },
+                    "appUpdate": {
+                      "$ref": "#/components/schemas/AppUpdate"
                     }
                   }
                 },
@@ -4263,7 +5514,7 @@
         },
         "responses": {
           "200": {
-            "description": "{ matched, longUrl?, linkId?, slug?, reason? } — reason: not_found | link_unavailable (blocked for abuse or an unsafe destination) | expired | not_live (scheduled, before go-live) | password_protected | long_link (an old page.link long link: read its link= in the app).",
+            "description": "{ matched, longUrl?, linkId?, slug?, reason? }. reason: not_found | link_unavailable (blocked for abuse or an unsafe destination) | expired | not_live (scheduled, before go-live) | password_protected | long_link (an old page.link long link: read its link= in the app).",
             "content": {
               "application/json": {
                 "schema": {
@@ -4291,6 +5542,9 @@
                         "password_protected",
                         "long_link"
                       ]
+                    },
+                    "appUpdate": {
+                      "$ref": "#/components/schemas/AppUpdate"
                     }
                   }
                 },
@@ -4358,8 +5612,11 @@
                       "app_link",
                       "custom_scheme",
                       "install_referrer",
-                      "fingerprint"
-                    ]
+                      "fingerprint",
+                      "clipboard",
+                      "push"
+                    ],
+                    "description": "'push' = the app opened from a push notification that carried this link (SDK handlePushOpen, contract B32)."
                   },
                   "appState": {
                     "type": "string",
@@ -4466,6 +5723,291 @@
           },
           "429": {
             "description": "Rate limited: per IP (60 burst, 1 a second) or per workspace (600 burst, 10 a second; Retry-After). The SDKs keep the report and retry it, de-duplicated by openId"
+          }
+        }
+      }
+    },
+    "/v1/push-token": {
+      "post": {
+        "summary": "Register the app's push token for uninstall tracking",
+        "operationId": "registerPushToken",
+        "tags": [
+          "Uninstall tracking"
+        ],
+        "description": "Sent by the SDKs' setPushToken. Kept only while the workspace has uninstall tracking on (off by default: answered `recorded: false` and nothing is stored). `previousToken` replaces a refreshed token, so a token refresh is never counted as an uninstall. The app receives one silent message a day with the data key `strait_uninstall_check`: ignore it.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "publishableKey",
+                  "platform",
+                  "token"
+                ],
+                "properties": {
+                  "publishableKey": {
+                    "type": "string",
+                    "example": "st_pub_live_…"
+                  },
+                  "platform": {
+                    "type": "string",
+                    "enum": [
+                      "ios",
+                      "android"
+                    ]
+                  },
+                  "token": {
+                    "type": "string",
+                    "description": "The FCM registration token (Android) or the APNs device token in hex (iPhone)"
+                  },
+                  "previousToken": {
+                    "type": "string",
+                    "description": "The token this one replaces"
+                  },
+                  "forget": {
+                    "type": "boolean",
+                    "description": "true: the person opted out in the app (setEnabled(false)); the token is deleted"
+                  },
+                  "clickId": {
+                    "type": "string",
+                    "description": "The install tap id (from the deferred match), so the uninstall is joined to its link"
+                  },
+                  "appVersion": {
+                    "type": "string",
+                    "maxLength": 64,
+                    "example": "4.12.0",
+                    "description": "The app's own version (iOS CFBundleShortVersionString, Android versionName), kept on the open. 1-64 printable ASCII characters; anything else is ignored, never an error."
+                  },
+                  "sdkVersion": {
+                    "type": "string",
+                    "maxLength": 64,
+                    "example": "0.9.0",
+                    "description": "The Strait SDK version, kept on the open. Same rule as appVersion."
+                  }
+                }
+              },
+              "example": {
+                "publishableKey": "st_pub_live_…",
+                "platform": "android",
+                "token": "fcm-registration-token-from-firebase-messaging",
+                "clickId": "9a1c7e52-4b3d-4f8e-a6d1-0c2b5e7f9a34"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Accepted (`recorded: false` while uninstall tracking is off)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    },
+                    "recorded": {
+                      "type": "boolean"
+                    }
+                  }
+                },
+                "example": {
+                  "ok": true,
+                  "recorded": true
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid fields"
+          },
+          "401": {
+            "description": "Missing or invalid publishable key"
+          },
+          "429": {
+            "description": "Rate limited per IP"
+          }
+        }
+      }
+    },
+    "/v1/uninstall-tracking": {
+      "get": {
+        "summary": "Read the uninstall tracking settings",
+        "operationId": "getUninstallTracking",
+        "tags": [
+          "Uninstall tracking"
+        ],
+        "description": "On or off, and which push credentials are set. Never returns a key. Secret key, or an owner/admin dashboard session with `?tenantId=`.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "tenantId",
+            "in": "query",
+            "required": false,
+            "description": "Dashboard sessions only: the workspace",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The settings",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UninstallTracking"
+                },
+                "example": {
+                  "enabled": true,
+                  "android": {
+                    "configured": false
+                  },
+                  "ios": {
+                    "configured": true,
+                    "keyId": "ABC123DEFG",
+                    "teamId": "TEAM123456",
+                    "bundleId": "com.hilltop.shoes",
+                    "sandbox": false
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid key"
+          },
+          "403": {
+            "description": "Not an owner or admin"
+          },
+          "503": {
+            "description": "Not available on this server"
+          }
+        }
+      },
+      "put": {
+        "summary": "Turn uninstall tracking on or off and set the push credentials",
+        "operationId": "setUninstallTracking",
+        "tags": [
+          "Uninstall tracking"
+        ],
+        "description": "Android: the Firebase service account JSON (Project settings > Service accounts > Generate new private key). iPhone: the APNs auth key (.p8), its key id, your team id and the app bundle id; `sandbox: true` for development builds. Keys are sealed before they are stored and never returned. `null` removes a platform. Turning it off deletes every stored token. Uninstalls are reported as the `app.uninstalled` webhook (subscribe to it under Webhooks); a phone that stays offline is only found when it comes back online, and APNs may answer late, so expect a delay of one to several days.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "tenantId": {
+                    "type": "string",
+                    "description": "Dashboard sessions only"
+                  },
+                  "enabled": {
+                    "type": "boolean"
+                  },
+                  "android": {
+                    "type": [
+                      "object",
+                      "null"
+                    ],
+                    "properties": {
+                      "serviceAccount": {
+                        "type": [
+                          "string",
+                          "object"
+                        ],
+                        "description": "The service account JSON file"
+                      }
+                    }
+                  },
+                  "ios": {
+                    "type": [
+                      "object",
+                      "null"
+                    ],
+                    "properties": {
+                      "key": {
+                        "type": "string"
+                      },
+                      "keyId": {
+                        "type": "string"
+                      },
+                      "teamId": {
+                        "type": "string"
+                      },
+                      "bundleId": {
+                        "type": "string"
+                      },
+                      "sandbox": {
+                        "type": "boolean"
+                      }
+                    }
+                  }
+                }
+              },
+              "example": {
+                "enabled": true,
+                "ios": {
+                  "key": "-----BEGIN PRIVATE KEY-----\n…\n-----END PRIVATE KEY-----",
+                  "keyId": "ABC123DEFG",
+                  "teamId": "TEAM123456",
+                  "bundleId": "com.hilltop.shoes",
+                  "sandbox": false
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The new settings",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UninstallTracking"
+                },
+                "example": {
+                  "enabled": true,
+                  "android": {
+                    "configured": false
+                  },
+                  "ios": {
+                    "configured": true,
+                    "keyId": "ABC123DEFG",
+                    "teamId": "TEAM123456",
+                    "bundleId": "com.hilltop.shoes",
+                    "sandbox": false
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid credentials, or turned on with none"
+          },
+          "401": {
+            "description": "Missing or invalid key"
+          },
+          "403": {
+            "description": "Not an owner or admin"
+          },
+          "429": {
+            "description": "Too many changes"
+          },
+          "503": {
+            "description": "Not available, or the server cannot store keys safely yet"
           }
         }
       }
@@ -4805,6 +6347,18 @@
               "minimum": 0,
               "default": 0
             }
+          },
+          {
+            "name": "order",
+            "description": "found (default): in the order they were found; clicks: most clicks in the old tool first (`oldClicks`; links without a count last), then newest (M8)",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "found",
+                "clicks"
+              ]
+            }
           }
         ],
         "responses": {
@@ -5059,7 +6613,7 @@
         },
         "responses": {
           "200": {
-            "description": "`{ url }` — the checkout to open"
+            "description": "`{ url }`: the checkout to open"
           },
           "400": {
             "description": "Bad tenantId, plan, interval, currency or GSTIN"
@@ -5109,7 +6663,7 @@
         },
         "responses": {
           "200": {
-            "description": "`{ url }` — the customer portal"
+            "description": "`{ url }`: the customer portal"
           },
           "401": {
             "description": "No or expired session"
@@ -5203,7 +6757,7 @@
         },
         "responses": {
           "200": {
-            "description": "`{ tenantId, workspace, purpose }` — purpose is 'subscribe' or 'update_payment'"
+            "description": "`{ tenantId, workspace, purpose }`. purpose is 'subscribe' or 'update_payment'"
           },
           "400": {
             "description": "No or malformed txn"
@@ -5376,11 +6930,11 @@
                     "type": "string",
                     "maxLength": 128,
                     "example": "user_4821",
-                    "description": "Optional: your own user id (the SDKs' setUserId), passed to the app.event webhook as `userId` so you can join events to your users. Not stored with the event; kept 30 days with the webhook delivery. An email (any `@`) or phone number (only digits, spaces and + ( ) . -, 8-15 digits) is replaced by its SHA-256 hex (of the lower-cased email / of the digits) and sent with `userIdHashed: true`; the SDKs do this on the device. Trimmed; empty, longer than 128 characters or with control characters = dropped (the event is still recorded)."
+                    "description": "Optional: your own user id (the SDKs' setUserId), passed to the app.event webhook as `userId` so you can join events to your users. Not stored with the event; kept 30 days with the webhook delivery. An email (any `@`, `＠` or `﹫`) or phone number (8-15 digits with spaces, dashes, dots, brackets or slashes, an optional + / 00 / tel:; Indian, Arabic and full-width digits too) is replaced by its SHA-256 hex (of the lower-cased email; of + and the digits when written with + or 00, else of the digits, e.g. `sha256(\"+919876543210\")`) and sent with `userIdHashed: true`; the SDKs do this on the device. Trimmed; empty, longer than 128 characters or with control characters = dropped (the event is still recorded). Sent with the publishable key, `userId` is a claim anyone with your app key can make: trust it only on `sentWith: secret_key` events or check it against your own records."
                   },
                   "userIdHashed": {
                     "type": "boolean",
-                    "description": "True when `userId` is already a SHA-256 hex of an email or phone (the SDKs set it)."
+                    "description": "True when `userId` is already the SHA-256 of an email or phone as 64 lower-case hex characters (the SDKs set it); anything else is treated as a raw id."
                   }
                 }
               },
@@ -5945,7 +7499,9 @@
                       "enum": [
                         "redirect",
                         "interstitial",
-                        "escape"
+                        "escape",
+                        "ask",
+                        "computer"
                       ]
                     },
                     "sentTo": {
@@ -6043,7 +7599,7 @@
         "tags": [
           "Webhooks"
         ],
-        "description": "Delivers a `ping` event to the webhook right now (even if paused) and returns the receiver's HTTP status and the time it took (never its response body). Not stored or retried. Every delivery is signed: `X-Strait-Signature: t=<unix seconds>,v1=<hex HMAC-SHA256 of \"<t>.<raw body>\" with the webhook secret>` — recompute it and refuse timestamps more than 5 minutes old. It is the only signature header. Other headers: X-Strait-Event, X-Strait-Delivery (stable across retries — de-duplicate on it), X-Strait-Attempt. Events: link.clicked, app.opened, install.matched, referral.converted and app.event (POST /v1/event). Webhook URLs must be public https endpoints: private, loopback, link-local and CGNAT addresses are refused when saved and again at every delivery, when the connection is made (after DNS resolution).",
+        "description": "Delivers a `ping` event to the webhook right now (even if paused) and returns the receiver's HTTP status and the time it took (never its response body). Not stored or retried. Every delivery is signed: `X-Strait-Signature: t=<unix seconds>,v1=<hex HMAC-SHA256 of \"<t>.<raw body>\" with the webhook secret>`. Recompute it and refuse timestamps more than 5 minutes old. It is the only signature header. Other headers: X-Strait-Event, X-Strait-Delivery (stable across retries, so de-duplicate on it), X-Strait-Attempt. Events: link.clicked, app.opened, install.matched, referral.converted, app.event (POST /v1/event), app.uninstalled (uninstall tracking), ad.postback (Apple SKAdNetwork / AdAttributionKit copies) and import.finished (a \"Bring your links\" import is done: `{ importId, hosts, found, brought, needsYou, finishedAt }`). Webhook URLs must be public https endpoints: private, loopback, link-local and CGNAT addresses are refused when saved and again at every delivery, when the connection is made (after DNS resolution).",
         "security": [
           {
             "bearerAuth": []
@@ -6128,7 +7684,7 @@
         "tags": [
           "Tools"
         ],
-        "description": "What a tap on `url` with this user agent would do — the exact decision the link makes — without recording a tap, firing webhooks or counting toward your plan. Authenticate with your secret key (Bearer) or `publishableKey`; the link must belong to that workspace. Hand-off URLs carry a placeholder tap id (00000000-0000-4000-8000-000000000000).",
+        "description": "What a tap on `url` with this user agent would do (the exact decision the link makes) without recording a tap, firing webhooks or counting toward your plan. Authenticate with your secret key (Bearer) or `publishableKey`; the link must belong to that workspace. Hand-off URLs carry a placeholder tap id (00000000-0000-4000-8000-000000000000).",
         "security": [
           {
             "bearerAuth": []
@@ -6188,6 +7744,8 @@
                         "redirect",
                         "interstitial",
                         "escape",
+                        "ask",
+                        "computer",
                         "preview",
                         "expired",
                         "not_live",
@@ -6346,7 +7904,7 @@
         "tags": [
           "Export"
         ],
-        "description": "Everything your workspace needs to leave Strait, streamed as a download. Auth: a secret key (a publishable key gets 401), or `token` from POST /v1/export/token (one use, 60 seconds; this is how the dashboard downloads). `part=links`: NDJSON, one link per line (active and inactive). `part=taps`: CSV of every tap joined to its first app open and install, oldest first, no date cap. `part=events`: CSV of every conversion / revenue event, oldest first; channel, campaign and variant come from the tap the event is attributed to (when it has a click_id). `part=webhooks`: JSON of your webhook configuration (url, events, active, createdAt) — signing secrets are never exported. `part=worker`: a single-file Cloudflare Worker (`export default { fetch }`) that keeps your active links redirecting by device (Android / iPhone-iPad / desktop) without Strait.",
+        "description": "Everything your workspace needs to leave Strait, streamed as a download. Auth: a secret key (a publishable key gets 401), or `token` from POST /v1/export/token (one use, 60 seconds; this is how the dashboard downloads). `part=links`: NDJSON, one link per line (active and inactive). `part=taps`: CSV of every tap joined to its first app open and install, oldest first, no date cap. `part=events`: CSV of every conversion / revenue event, oldest first; channel, campaign and variant come from the tap the event is attributed to (when it has a click_id). `part=installs`: CSV of every install, matched or organic, oldest first, with the Google Play install referrer campaign the Android SDK sent (referrer_utm_*), so installs from campaigns that never used a Strait link still say where they came from. `part=webhooks`: JSON of your webhook configuration (url, events, active, createdAt). Signing secrets are never exported. `part=worker`: a single-file Cloudflare Worker (`export default { fetch }`) that keeps your active links redirecting by device (Android / iPhone-iPad / desktop) without Strait.",
         "security": [
           {
             "bearerAuth": []
@@ -6357,13 +7915,14 @@
             "name": "part",
             "in": "query",
             "required": true,
-            "description": "What to export: `links` (NDJSON), `taps` (CSV), `events` (CSV), `webhooks` (JSON) or `worker` (JavaScript). Optional with `token` (the token carries it).",
+            "description": "What to export: `links` (NDJSON), `taps` (CSV), `events` (CSV), `installs` (CSV), `webhooks` (JSON) or `worker` (JavaScript). Optional with `token` (the token carries it).",
             "schema": {
               "type": "string",
               "enum": [
                 "links",
                 "taps",
                 "events",
+                "installs",
                 "webhooks",
                 "worker"
               ]
@@ -6373,7 +7932,7 @@
             "name": "from",
             "in": "query",
             "required": false,
-            "description": "taps / events: inclusive start, ISO date or epoch ms",
+            "description": "taps / events / installs: inclusive start, ISO date or epoch ms",
             "schema": {
               "type": "string"
             }
@@ -6382,7 +7941,7 @@
             "name": "to",
             "in": "query",
             "required": false,
-            "description": "taps / events: exclusive end, ISO date or epoch ms",
+            "description": "taps / events / installs: exclusive end, ISO date or epoch ms",
             "schema": {
               "type": "string"
             }
@@ -6410,7 +7969,7 @@
               "text/csv": {
                 "schema": {
                   "type": "string",
-                  "description": "taps columns: click_id, clicked_at, link_id, slug, source, platform, device_class, os_major, in_app_browser, channel, sent_to, campaign, variant, billable, opened_at, open_kind, open_route, app_state, is_new_user, opens, installed_at, install_matched, match_method, app_version, sdk_version, utm_source, utm_medium, utm_campaign, utm_term, utm_content, country_code (the tap's UTM tags and country, recorded since 5 Nov 2026; new columns are only ever appended). device_class: phone | tablet | desktop (iPadOS Safari sends a Mac user agent, so a browser tap from an iPad is desktop; app-link taps carry what the app reports). sent_to: app_or_store | app_or_website | store | website | app_store_page | in_app_browser_page | expired (a tap on an expired link: answered 410, billable=false) | store_sheet (an in-app store sheet, new, billable=false). channel: the tap URL utm_source, else the destination's utm_source, else the in-app browser (whatsapp, instagram…), else the referrer. events columns: created_at, name, value, currency, platform, link_id, slug, click_id, channel, campaign, variant."
+                  "description": "taps columns: click_id, clicked_at, link_id, slug, source, platform, device_class, os_major, in_app_browser, channel, sent_to, campaign, variant, billable, opened_at, open_kind, open_route, app_state, is_new_user, opens, installed_at, install_matched, match_method, app_version, sdk_version, utm_source, utm_medium, utm_campaign, utm_term, utm_content, country_code (the tap's UTM tags and country, recorded since 5 Nov 2026; new columns are only ever appended). device_class: phone | tablet | desktop (iPadOS Safari sends a Mac user agent, so a browser tap from an iPad is desktop; app-link taps carry what the app reports). sent_to: app_or_store | app_or_website | store | website | app_store_page | in_app_browser_page | expired (a tap on an expired link: answered 410, billable=false) | store_sheet (an in-app store sheet, new, billable=false). channel: the tap URL utm_source, else the destination's utm_source, else the in-app browser (whatsapp, instagram…), else the referrer. events columns: created_at, name, value, currency, platform, link_id, slug, click_id, channel, campaign, variant. installs columns: installed_at, open_id, platform, matched, match_method, link_id, slug, click_id, app_version, sdk_version, referrer_utm_source, referrer_utm_medium, referrer_utm_campaign, referrer_utm_term, referrer_utm_content (from the Play install referrer, Android SDKs that send installReferrer; empty otherwise)."
                 }
               },
               "application/json": {
@@ -6465,6 +8024,9 @@
           },
           "401": {
             "description": "Missing or invalid secret key, or an expired / used token"
+          },
+          "429": {
+            "description": "Over 20 downloads in a row for this workspace, then one a minute, shared with POST /v1/export/token (Retry-After). A token download was counted when its token was issued"
           }
         }
       }
@@ -6476,7 +8038,7 @@
         "tags": [
           "Export"
         ],
-        "description": "Issues a token for one download of one export part: GET /v1/export?part=…&token=… works once, within 60 seconds, with no Authorization header — so a browser can save a large export directly to disk. Only the token hash is stored. Used by the dashboard (a signed-in owner or admin); a secret key works too.",
+        "description": "Issues a token for one download of one export part: GET /v1/export?part=…&token=… works once, within 60 seconds, with no Authorization header, so a browser can save a large export directly to disk. Only the token hash is stored. Used by the dashboard (a signed-in owner or admin); a secret key works too.",
         "security": [
           {
             "bearerAuth": []
@@ -6498,17 +8060,18 @@
                       "links",
                       "taps",
                       "events",
+                      "installs",
                       "webhooks",
                       "worker"
                     ]
                   },
                   "from": {
                     "type": "string",
-                    "description": "taps / events: inclusive start"
+                    "description": "taps / events / installs: inclusive start"
                   },
                   "to": {
                     "type": "string",
-                    "description": "taps / events: exclusive end"
+                    "description": "taps / events / installs: exclusive end"
                   }
                 }
               },
@@ -6559,6 +8122,9 @@
           },
           "401": {
             "description": "Missing or invalid secret key"
+          },
+          "429": {
+            "description": "Over 20 downloads in a row for this workspace, then one a minute, shared with GET /v1/export (Retry-After)"
           }
         }
       }
@@ -6571,7 +8137,7 @@
           "Export"
         ],
         "x-internal": true,
-        "description": "A signed-in owner only (a key cannot), who types the link handle to confirm; with two-factor sign-in on, the code must be from the last 10 minutes. Links go off, keys are revoked, webhooks paused and memberships removed now; everything is deleted for good 30 days later. A live paid plan must be canceled first (409).",
+        "description": "A signed-in owner only (a key cannot), who types the business name (or link handle) to confirm; with two-factor sign-in on, the code must be from the last 10 minutes. Keys are revoked, webhooks paused and memberships removed now; links keep forwarding to the website (never the app) until `linksStopAt` (90 days). The data is deleted on day 30 (`deleteAfter`), until then an owner can open it again. A live paid plan must be canceled first (409).",
         "security": [
           {
             "bearerAuth": []
@@ -6594,7 +8160,7 @@
                   },
                   "confirm": {
                     "type": "string",
-                    "description": "The workspace's link handle"
+                    "description": "The business name (or its link handle), case aside"
                   }
                 }
               }
@@ -6606,7 +8172,7 @@
             "description": "Closed"
           },
           "400": {
-            "description": "The handle typed does not match"
+            "description": "The name typed does not match"
           },
           "401": {
             "description": "Not signed in, or a key was used"
@@ -6619,6 +8185,82 @@
           },
           "409": {
             "description": "A paid plan is still live"
+          }
+        }
+      }
+    },
+    "/v1/workspace/closed": {
+      "get": {
+        "summary": "Businesses I closed that can still be opened again (dashboard)",
+        "operationId": "listClosedWorkspaces",
+        "tags": [
+          "Export"
+        ],
+        "x-internal": true,
+        "description": "A signed-in person (a key cannot): the businesses they owned that were closed in the last 30 days, newest first.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`{ closed: [{ tenantId, name, handle, closedAt, deleteAfter, linksStopAt }] }`"
+          },
+          "401": {
+            "description": "Not signed in, or a key was used"
+          }
+        }
+      }
+    },
+    "/v1/workspace/reopen": {
+      "post": {
+        "summary": "Open a closed business again (dashboard)",
+        "operationId": "reopenWorkspace",
+        "tags": [
+          "Export"
+        ],
+        "x-internal": true,
+        "description": "An owner at the close, within 30 days (no typed name: this is the Undo). Everyone comes back with their role and the links open the app again. Secret keys stay deleted (make new ones); webhooks stay paused. With two-factor sign-in on, the code must be from the last 10 minutes.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "tenantId"
+                ],
+                "properties": {
+                  "tenantId": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "`{ reopened: true, membersBack, linksPaused }`"
+          },
+          "401": {
+            "description": "Not signed in, or a key was used"
+          },
+          "403": {
+            "description": "A fresh two-factor code is needed"
+          },
+          "404": {
+            "description": "Not a business this person owned when it closed"
+          },
+          "409": {
+            "description": "It is open, or was closed more than 30 days ago"
           }
         }
       }
@@ -7079,6 +8721,1526 @@
           },
           "409": {
             "description": "Already delivered, or being sent right now"
+          }
+        }
+      }
+    },
+    "/v1/imports": {
+      "post": {
+        "summary": "Start the one-step Firebase migration (dashboard) (V13 name; /v1/fdl/migrations stays an alias)",
+        "operationId": "startImport",
+        "tags": [
+          "Links"
+        ],
+        "x-internal": true,
+        "description": "Called by the dashboard with the signed-in user's session token (owner, admin or member; never a secret key). Give the old domain (`host`, e.g. acme.page.link), and/or `text`: a pasted list of old short links or codes, a CSV (short_link + destination and FDL parameter columns), or a JSON export (FDL REST `dynamicLinkInfo` objects or `{ shortLink, longLink }`). With a host, the engine also looks the host up in the Internet Archive's public index. Every old link becomes one item per (workspace, host, code); the engine rebuilds them in the background: from the destination given, else (page.link only, and only when the host names the workspace's own app) from Google's undocumented debug page. A second call while a migration is open adds to it; re-runs never make a second link.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "tenantId"
+                ],
+                "properties": {
+                  "tenantId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "host": {
+                    "type": "string",
+                    "example": "acme.page.link"
+                  },
+                  "text": {
+                    "type": "string",
+                    "description": "List, CSV or JSON export as text (up to 20,000 links)"
+                  },
+                  "discover": {
+                    "type": "boolean",
+                    "description": "Search the Internet Archive for the host (default true when host is given)"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Added to the open migration: `{ migration, added, requeued, format, skipped, skippedCount }`"
+          },
+          "201": {
+            "description": "Started: `{ migration, added, requeued, format, skipped, skippedCount }`"
+          },
+          "400": {
+            "description": "Nothing to migrate, bad host, or too many links"
+          },
+          "401": {
+            "description": "No or expired session"
+          },
+          "403": {
+            "description": "A viewer, or a secret key"
+          },
+          "503": {
+            "description": "not_ready: migration 0060 is not applied yet"
+          }
+        }
+      },
+      "get": {
+        "summary": "The workspace's latest Firebase migration (dashboard) (V13 name; /v1/fdl/migrations stays an alias)",
+        "operationId": "getLatestImport",
+        "tags": [
+          "Links"
+        ],
+        "x-internal": true,
+        "parameters": [
+          {
+            "name": "tenantId",
+            "description": "The workspace (you must be a member)",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`{ migration: { id, status: running | paused | done, pauseReason?, pauseMessage?, resumeAt?, hosts, discovery, counts: { queued, rebuilt, needs_attention, total }, googleReadsLeftToday, googleDailyMax, … } | null }`"
+          },
+          "401": {
+            "description": "No or expired session"
+          }
+        }
+      }
+    },
+    "/v1/imports/{id}": {
+      "get": {
+        "summary": "Firebase migration progress and its links (dashboard) (V13 name; /v1/fdl/migrations stays an alias)",
+        "operationId": "getImport",
+        "tags": [
+          "Links"
+        ],
+        "x-internal": true,
+        "parameters": [
+          {
+            "name": "id",
+            "description": "The migration id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "tenantId",
+            "description": "The workspace (you must be a member)",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "status",
+            "description": "Only links in this state",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "queued",
+                "rebuilt",
+                "needs_attention"
+              ]
+            }
+          },
+          {
+            "name": "limit",
+            "description": "Links per page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200,
+              "default": 50
+            }
+          },
+          {
+            "name": "offset",
+            "description": "Links to skip",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0
+            }
+          },
+          {
+            "name": "order",
+            "description": "found (default): in the order they were found; clicks: most clicks in the old tool first (`oldClicks`; links without a count last), then newest (M8)",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "found",
+                "clicks"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`{ migration, items: [{ id, oldLink, host, code, source, status, reason?, message?, destination?, destinationFrom?, slug?, shortUrl?, warnings?, attempts }], page }`"
+          },
+          "404": {
+            "description": "Not a migration of this workspace"
+          }
+        }
+      }
+    },
+    "/v1/imports/{id}/items/{itemId}": {
+      "patch": {
+        "summary": "Give a needs-attention Firebase link its destination (dashboard) (V13 name; /v1/fdl/migrations stays an alias)",
+        "operationId": "fixImportItem",
+        "tags": [
+          "Links"
+        ],
+        "x-internal": true,
+        "parameters": [
+          {
+            "name": "id",
+            "description": "The migration id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "itemId",
+            "description": "The old link (item) id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "tenantId",
+                  "destination"
+                ],
+                "properties": {
+                  "tenantId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "destination": {
+                    "type": "string",
+                    "format": "uri"
+                  },
+                  "androidFallbackUrl": {
+                    "type": "string",
+                    "format": "uri"
+                  },
+                  "iosFallbackUrl": {
+                    "type": "string",
+                    "format": "uri"
+                  },
+                  "desktopUrl": {
+                    "type": "string",
+                    "format": "uri"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Queued again with the destination: `{ item }`"
+          },
+          "400": {
+            "description": "Not an https address"
+          },
+          "404": {
+            "description": "Not in this migration"
+          },
+          "409": {
+            "description": "Already rebuilt"
+          }
+        }
+      }
+    },
+    "/v1/imports/{id}/retry": {
+      "post": {
+        "summary": "Retry the Firebase links that can be retried (dashboard) (V13 name; /v1/fdl/migrations stays an alias)",
+        "operationId": "retryImport",
+        "tags": [
+          "Links"
+        ],
+        "x-internal": true,
+        "parameters": [
+          {
+            "name": "id",
+            "description": "The migration id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "tenantId"
+                ],
+                "properties": {
+                  "tenantId": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "`{ requeued, migration }` (google_unavailable, google_unreadable, not_your_app, slug_unavailable and error go back in the queue)"
+          },
+          "404": {
+            "description": "Not a migration of this workspace"
+          }
+        }
+      }
+    },
+    "/v1/imports/{id}/needs-attention.csv": {
+      "get": {
+        "summary": "The Firebase links still to fill in, as CSV (dashboard) (V13 name; /v1/fdl/migrations stays an alias)",
+        "operationId": "downloadImportNeedsAttention",
+        "tags": [
+          "Links"
+        ],
+        "x-internal": true,
+        "description": "Only this workspace's needs-attention links: `short_link,destination,reason,message`. Fill in destination and send the file back to POST /v1/fdl/migrations.",
+        "parameters": [
+          {
+            "name": "id",
+            "description": "The migration id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "tenantId",
+            "description": "The workspace (you must be a member)",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "CSV",
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not a migration of this workspace"
+          }
+        }
+      }
+    },
+    "/v1/imports/detect": {
+      "post": {
+        "tags": [
+          "Links"
+        ],
+        "x-internal": true,
+        "summary": "Which tool made this old link, and which app it opens (dashboard)",
+        "operationId": "detectImport",
+        "description": "One pasted old link (or bare host) → `{ detection: { tool, hostType: pagelink|vendor|own, via, ask: none|signin|key|file, apps, templates?, cname?, store?, sampleOld, sampleNew, oldAnswer: { iphone, android, desktop }, appConfig } }`. Public reads only (the link's first hop as three phones, the host's app files, its CNAME, Apple's store lookup); nothing is saved or created. `appConfig` suggests app settings, never overwriting saved ones. 10 a minute per workspace, cached 1 h.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "tenantId",
+                  "link"
+                ],
+                "properties": {
+                  "tenantId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "link": {
+                    "type": "string",
+                    "example": "hilltop.page.link/diwali"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The detection"
+          },
+          "400": {
+            "description": "Not a web link"
+          },
+          "401": {
+            "description": "No or expired session"
+          },
+          "403": {
+            "description": "Not allowed for this role, or a secret key"
+          },
+          "429": {
+            "description": "More than 10 a minute"
+          }
+        }
+      }
+    },
+    "/v1/imports/file": {
+      "post": {
+        "tags": [
+          "Links"
+        ],
+        "x-internal": true,
+        "summary": "Bring links from a file (dashboard)",
+        "operationId": "importFile",
+        "description": "The file itself as the body (≤ 10 MB): Google Takeout zip, Branch links export, AppsFlyer OneLink export, Excel (.xlsx, first sheet), CSV, list or JSON. Adds its links to the open import. Members may drop files.",
+        "parameters": [
+          {
+            "name": "tenantId",
+            "description": "The workspace (you must be a member)",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "host",
+            "in": "query",
+            "description": "Your old link domain, for files that list bare codes",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Added to the open import: `{ import, kind, added, requeued, skipped, skippedCount }`"
+          },
+          "201": {
+            "description": "Started an import"
+          },
+          "400": {
+            "description": "Not a file we read, too big, or no links in it"
+          },
+          "401": {
+            "description": "No or expired session"
+          },
+          "403": {
+            "description": "Not allowed for this role, or a secret key"
+          },
+          "429": {
+            "description": "More than 10 files a minute for this workspace"
+          }
+        }
+      }
+    },
+    "/v1/imports/sheet": {
+      "post": {
+        "tags": [
+          "Links"
+        ],
+        "x-internal": true,
+        "summary": "Bring links from a Google Sheet anyone with the link can view (dashboard)",
+        "operationId": "importSheet",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "tenantId",
+                  "url"
+                ],
+                "properties": {
+                  "tenantId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "url": {
+                    "type": "string",
+                    "example": "https://docs.google.com/spreadsheets/d/…/edit"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Added to the open import"
+          },
+          "201": {
+            "description": "Started an import"
+          },
+          "400": {
+            "description": "Not a Sheets link, or the sheet is private"
+          },
+          "401": {
+            "description": "No or expired session"
+          },
+          "403": {
+            "description": "Not allowed for this role, or a secret key"
+          },
+          "429": {
+            "description": "More than 10 sheets a minute for this workspace"
+          },
+          "502": {
+            "description": "Google did not send the sheet"
+          }
+        }
+      }
+    },
+    "/v1/imports/{id}/credential": {
+      "put": {
+        "tags": [
+          "Links"
+        ],
+        "x-internal": true,
+        "summary": "Hand Strait the old tool's key for this import (owner/admin, write-only)",
+        "operationId": "holdImportCredential",
+        "description": "Branch `{ vendor: \"branch\", key, secret }`, Bitly `{ vendor: \"bitly\", token }` or AppsFlyer `{ vendor: \"appsflyer\", token }`. Sealed at once (AES-256-GCM, key outside the database), never shown again (last 4 only), deleted when the read ends and at most 24 h later. Never a password.",
+        "parameters": [
+          {
+            "name": "id",
+            "description": "The import id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "tenantId",
+                  "vendor"
+                ],
+                "properties": {
+                  "tenantId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "vendor": {
+                    "type": "string",
+                    "enum": [
+                      "branch",
+                      "bitly",
+                      "appsflyer"
+                    ]
+                  },
+                  "key": {
+                    "type": "string"
+                  },
+                  "secret": {
+                    "type": "string"
+                  },
+                  "token": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "`{ credential: { vendor, last4, expiresAt } }`"
+          },
+          "400": {
+            "description": "Not that tool's key format"
+          },
+          "401": {
+            "description": "No or expired session"
+          },
+          "403": {
+            "description": "Not allowed for this role, or a secret key"
+          },
+          "404": {
+            "description": "No such import"
+          },
+          "503": {
+            "description": "not_ready: the secrets switch is off"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Links"
+        ],
+        "x-internal": true,
+        "summary": "Delete the held key now (owner/admin)",
+        "operationId": "dropImportCredential",
+        "parameters": [
+          {
+            "name": "id",
+            "description": "The import id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "tenantId",
+            "description": "The workspace (you must be a member)",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Deleted (or none was held)"
+          },
+          "401": {
+            "description": "No or expired session"
+          },
+          "403": {
+            "description": "Not allowed for this role, or a secret key"
+          },
+          "404": {
+            "description": "No such import"
+          }
+        }
+      }
+    },
+    "/v1/imports/{id}/read": {
+      "post": {
+        "tags": [
+          "Links"
+        ],
+        "x-internal": true,
+        "summary": "Read the old tool with the held key, then delete the key (owner/admin)",
+        "operationId": "readImportSource",
+        "description": "Bitly: lists every bitlink. Branch: app settings (suggested) and each of this import's app.link links. AppsFlyer: each OneLink of this import. Per-link reads: 500 a call; call again with `from: next` while `more` is true. Read only. The key is deleted when the whole import is read or the tool refuses it, and never lives past 24 h.",
+        "parameters": [
+          {
+            "name": "id",
+            "description": "The import id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "tenantId"
+                ],
+                "properties": {
+                  "tenantId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "from": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "description": "Where the previous call stopped (its `next`)"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "`{ read: { vendor, found?, archived?, added?, looked?, filled?, unknown?, more?, next?, appConfig?, domains? }, import }`"
+          },
+          "400": {
+            "description": "The tool refused the key"
+          },
+          "401": {
+            "description": "No or expired session"
+          },
+          "403": {
+            "description": "Not allowed for this role, or a secret key"
+          },
+          "409": {
+            "description": "No key held, or a read is already running"
+          },
+          "429": {
+            "description": "Too many at once for this workspace"
+          },
+          "502": {
+            "description": "The tool did not answer"
+          },
+          "503": {
+            "description": "not_ready: the secrets switch is off"
+          }
+        }
+      }
+    },
+    "/v1/imports/capabilities": {
+      "get": {
+        "tags": [
+          "Links"
+        ],
+        "x-internal": true,
+        "summary": "Which import switches are on: vendor keys (SECRETS_KEK), website reads (IMPORT_CRAWL), Google sign-in (GOOGLE_OAUTH_*)",
+        "operationId": "getImportCapabilities",
+        "parameters": [
+          {
+            "name": "tenantId",
+            "description": "The workspace (you must be a member)",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`{ keys, crawl, google }`, booleans only; cached 5 minutes (private)"
+          },
+          "401": {
+            "description": "No or expired session"
+          },
+          "403": {
+            "description": "Not allowed for this role, or a secret key"
+          }
+        }
+      }
+    },
+    "/v1/imports/{id}/handoff": {
+      "post": {
+        "tags": [
+          "Links"
+        ],
+        "x-internal": true,
+        "summary": "A one-day link for whoever holds the old tool's key (owner/admin)",
+        "operationId": "createImportHandoff",
+        "description": "Signed (`ik1.`), 24 hours, single use, one per import (a new one ends the old). The page shows the workspace name and the asking role, never a person. Off until the secrets switch (SECRETS_KEK) is on.",
+        "parameters": [
+          {
+            "name": "id",
+            "description": "The import id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "tenantId",
+                  "vendor"
+                ],
+                "properties": {
+                  "tenantId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "vendor": {
+                    "type": "string",
+                    "enum": [
+                      "branch",
+                      "bitly",
+                      "appsflyer"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "`{ url, vendor, endsAt }`"
+          },
+          "400": {
+            "description": "Not a tool read with a key"
+          },
+          "401": {
+            "description": "No or expired session"
+          },
+          "403": {
+            "description": "Not allowed for this role, or a secret key"
+          },
+          "404": {
+            "description": "No such import"
+          },
+          "503": {
+            "description": "not_ready: the secrets switch is off"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Links"
+        ],
+        "x-internal": true,
+        "summary": "End the one-day link now (owner/admin)",
+        "operationId": "endImportHandoff",
+        "parameters": [
+          {
+            "name": "id",
+            "description": "The import id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "tenantId",
+            "description": "The workspace (you must be a member)",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Ended (or none was live)"
+          },
+          "401": {
+            "description": "No or expired session"
+          },
+          "403": {
+            "description": "Not allowed for this role, or a secret key"
+          },
+          "404": {
+            "description": "No such import"
+          }
+        }
+      }
+    },
+    "/v1/handoff/view": {
+      "post": {
+        "tags": [
+          "Links"
+        ],
+        "x-internal": true,
+        "security": [],
+        "summary": "The one-day key page: who asks, for which tool (no login)",
+        "operationId": "viewImportHandoff",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "token"
+                ],
+                "properties": {
+                  "token": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "`{ workspace, asker, vendor, endsAt, note }`"
+          },
+          "404": {
+            "description": "The link is not valid (bad, used, replaced, ended or expired: one answer)"
+          },
+          "429": {
+            "description": "Too many tries for this link"
+          }
+        }
+      }
+    },
+    "/v1/handoff/key": {
+      "post": {
+        "tags": [
+          "Links"
+        ],
+        "x-internal": true,
+        "security": [],
+        "summary": "Paste the key once (no login, write-only)",
+        "operationId": "submitImportHandoff",
+        "description": "Branch: `key` + `secret`. Bitly / AppsFlyer: `accessToken`. Sealed on the import at once; only the last 4 characters come back. A wrong format is a 400 and does not use up the link.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "token"
+                ],
+                "properties": {
+                  "token": {
+                    "type": "string"
+                  },
+                  "key": {
+                    "type": "string"
+                  },
+                  "secret": {
+                    "type": "string"
+                  },
+                  "accessToken": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "`{ vendor, last4 }`"
+          },
+          "400": {
+            "description": "Not that tool's key format"
+          },
+          "404": {
+            "description": "The link is not valid (bad, used, replaced, ended or expired: one answer)"
+          },
+          "429": {
+            "description": "Too many tries for this link"
+          }
+        }
+      }
+    },
+    "/v1/imports/learned/links": {
+      "get": {
+        "tags": [
+          "Links"
+        ],
+        "x-internal": true,
+        "summary": "Old links nobody listed, learned when someone tapped them on a moved address (M7)",
+        "operationId": "listLearnedImportLinks",
+        "parameters": [
+          {
+            "name": "tenantId",
+            "description": "The workspace (you must be a member)",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "limit",
+            "description": "Links per page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200,
+              "default": 50
+            }
+          },
+          {
+            "name": "offset",
+            "description": "Links to skip",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`{ items: [item + importId, taps, lastTapAt], page: { limit, offset, more } }`, most tapped first"
+          },
+          "401": {
+            "description": "No or expired session"
+          },
+          "403": {
+            "description": "Not allowed for this role, or a secret key"
+          }
+        }
+      }
+    },
+    "/v1/workspace/website-read": {
+      "post": {
+        "tags": [
+          "Links"
+        ],
+        "x-internal": true,
+        "summary": "Read the workspace's own website (sign-up): name, logo, pictures, app, old links, pixel ids",
+        "operationId": "startWebsiteRead",
+        "description": "Reads the website saved at sign-up (business.website), never an address from the request. Runs in the background (202): robots.txt honoured, the home page, the pages it links to, the sitemap; 200 requests at most, one a second. Only when the engine's IMPORT_CRAWL switch is on; otherwise `{ started: false }`.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "tenantId"
+                ],
+                "properties": {
+                  "tenantId": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "`{ started: false, message }`: the switch is off"
+          },
+          "202": {
+            "description": "`{ started: true, site }`"
+          },
+          "400": {
+            "description": "No https website saved"
+          },
+          "401": {
+            "description": "No or expired session"
+          },
+          "403": {
+            "description": "Not allowed for this role, or a secret key"
+          },
+          "409": {
+            "description": "Already reading"
+          },
+          "429": {
+            "description": "More than 3 reads an hour for this workspace"
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "Links"
+        ],
+        "x-internal": true,
+        "summary": "The last website read (members)",
+        "operationId": "getWebsiteRead",
+        "parameters": [
+          {
+            "name": "tenantId",
+            "description": "The workspace (you must be a member)",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`{ running, read: null | { site, readAt, pagesRead, stopped (done|cap|robots|unreachable), name?, logo?, images, apps: { ios, android }, oldLinks: [{ url, tool, pages }], pixels: { meta, google, gtm }, pages } }`"
+          },
+          "401": {
+            "description": "No or expired session"
+          },
+          "403": {
+            "description": "Not allowed for this role, or a secret key"
+          }
+        }
+      }
+    },
+    "/v1/imports/{id}/discover": {
+      "post": {
+        "tags": [
+          "Links"
+        ],
+        "x-internal": true,
+        "summary": "Look for old links nobody listed: Common Crawl, your App Store text, your website (when switched on)",
+        "operationId": "discoverImport",
+        "description": "Runs in the background (202); results land on the import's items (sources commoncrawl, store, website) and in `discovery`. Only links on the import's own hosts are kept. The website is read only when the engine's IMPORT_CRAWL switch is on: robots.txt honoured, 20 pages at most, one a second.",
+        "parameters": [
+          {
+            "name": "id",
+            "description": "The import id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "tenantId"
+                ],
+                "properties": {
+                  "tenantId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "website": {
+                    "type": "string",
+                    "example": "https://hilltop.in"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "`{ started, websiteRead }`"
+          },
+          "400": {
+            "description": "The website is not an https address"
+          },
+          "401": {
+            "description": "No or expired session"
+          },
+          "403": {
+            "description": "Not allowed for this role, or a secret key"
+          },
+          "404": {
+            "description": "No such import"
+          },
+          "409": {
+            "description": "Already looking"
+          },
+          "429": {
+            "description": "More than 5 discovery runs an hour for this workspace"
+          }
+        }
+      }
+    },
+    "/v1/imports/{id}/cutover": {
+      "post": {
+        "tags": [
+          "Links"
+        ],
+        "x-internal": true,
+        "summary": "Move an old link address you own to Strait: what to change, how to undo it, and where it points now",
+        "operationId": "checkImportCutover",
+        "description": "Reads the host's DNS. The first read is kept as the way back (`rollback`). `status`: not_moved, pointing (certificate being issued) or live. Call it again to check (the dashboard polls it).",
+        "parameters": [
+          {
+            "name": "id",
+            "description": "The import id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "tenantId",
+                  "host"
+                ],
+                "properties": {
+                  "tenantId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "host": {
+                    "type": "string",
+                    "example": "links.hilltop.in"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "`{ cutover: { host, status, now, was, change, rollback, message }, domain }`"
+          },
+          "400": {
+            "description": "Not one of the import's hosts, or the old tool's own address"
+          },
+          "401": {
+            "description": "No or expired session"
+          },
+          "403": {
+            "description": "Not allowed for this role, or a secret key"
+          },
+          "404": {
+            "description": "No such import"
+          }
+        }
+      }
+    },
+    "/v1/imports/google/url": {
+      "post": {
+        "tags": [
+          "Links"
+        ],
+        "x-internal": true,
+        "summary": "Google's consent page for reading your Firebase apps (owner/admin)",
+        "operationId": "googleImportUrl",
+        "description": "One scope, firebase.readonly, online access only, PKCE (S256). The dashboard keeps `state` and the verifier.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "tenantId",
+                  "state",
+                  "codeChallenge"
+                ],
+                "properties": {
+                  "tenantId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "state": {
+                    "type": "string"
+                  },
+                  "codeChallenge": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "`{ url }`"
+          },
+          "400": {
+            "description": "state or codeChallenge missing"
+          },
+          "401": {
+            "description": "No or expired session"
+          },
+          "403": {
+            "description": "Not allowed for this role, or a secret key"
+          },
+          "503": {
+            "description": "not_ready: not switched on"
+          }
+        }
+      }
+    },
+    "/v1/imports/{id}/google": {
+      "post": {
+        "tags": [
+          "Links"
+        ],
+        "x-internal": true,
+        "summary": "Read your Firebase apps and link domains with the Google sign-in, then revoke it (owner/admin)",
+        "operationId": "readImportGoogle",
+        "parameters": [
+          {
+            "name": "id",
+            "description": "The import id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "tenantId",
+                  "code",
+                  "codeVerifier"
+                ],
+                "properties": {
+                  "tenantId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "code": {
+                    "type": "string"
+                  },
+                  "codeVerifier": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "`{ google: { projects, apps, linkDomains }, appConfig, import }`"
+          },
+          "400": {
+            "description": "Google refused"
+          },
+          "401": {
+            "description": "No or expired session"
+          },
+          "403": {
+            "description": "Not allowed for this role, or a secret key"
+          },
+          "404": {
+            "description": "No such import"
+          },
+          "502": {
+            "description": "Google did not answer"
+          },
+          "503": {
+            "description": "not_ready: not switched on"
+          }
+        }
+      }
+    },
+    "/v1/imports/{id}/chain-plan": {
+      "get": {
+        "tags": [
+          "Links"
+        ],
+        "x-internal": true,
+        "summary": "Which old-tool links could forward to Strait (a plan only; Strait never changes your old tool)",
+        "operationId": "importChainPlan",
+        "parameters": [
+          {
+            "name": "id",
+            "description": "The import id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "tenantId",
+            "description": "The workspace (you must be a member)",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`{ steps: [{ oldLink, tool, from, to }], skipped, writes: false, note }`"
+          },
+          "401": {
+            "description": "No or expired session"
+          },
+          "403": {
+            "description": "Not allowed for this role, or a secret key"
+          },
+          "404": {
+            "description": "No such import"
+          }
+        }
+      }
+    },
+    "/v1/imports/{id}/reconcile": {
+      "get": {
+        "tags": [
+          "Links"
+        ],
+        "x-internal": true,
+        "summary": "The import numbers from one source: brought + needs you + waiting for the plan + moving = found",
+        "operationId": "reconcileImport",
+        "description": "Computed from the import items (MIG-RECON): `waitingPlan` counts queued links only while the import is paused at the plan or new-account limit. `bySource` and `byHost` split found / brought / needsYou / waiting / checked per old tool source (takeout, branch, onelink, bitly, click, ...) and per old host.",
+        "parameters": [
+          {
+            "name": "id",
+            "description": "The import id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "tenantId",
+            "description": "The workspace (you must be a member)",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`{ reconcile: { found, brought, needsYou, waitingPlan, moving, waitingFor?, addsUp, check: { checked, unchecked, same, changed, different, old_broken, unreachable, not_rebuilt }, bySource, byHost } }`"
+          },
+          "401": {
+            "description": "No or expired session"
+          },
+          "403": {
+            "description": "Not allowed for this role, or a secret key"
+          },
+          "404": {
+            "description": "No such import"
+          }
+        }
+      }
+    },
+    "/v1/imports/{id}/check": {
+      "post": {
+        "tags": [
+          "Links"
+        ],
+        "x-internal": true,
+        "summary": "Check moved links: old and new, as an iPhone, an Android phone and a computer",
+        "operationId": "checkImport",
+        "description": "Up to 50 moved links per call (`again: true` re-checks). Each result is stored on the item (`check.verdict`: same, changed, different, old_broken, unreachable). Strait's side is its own decision: no tap is recorded.",
+        "parameters": [
+          {
+            "name": "id",
+            "description": "The import id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "tenantId"
+                ],
+                "properties": {
+                  "tenantId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "again": {
+                    "type": "boolean"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "`{ checked, counts: { same, changed, different, old_broken, unreachable, not_rebuilt, unchecked }, more }`"
+          },
+          "401": {
+            "description": "No or expired session"
+          },
+          "403": {
+            "description": "Not allowed for this role, or a secret key"
+          },
+          "404": {
+            "description": "No such import"
+          },
+          "409": {
+            "description": "A check is already running"
+          },
+          "429": {
+            "description": "More than 10 checks a minute for this workspace"
           }
         }
       }
