@@ -4,7 +4,7 @@
 // the API doesn't take, or leaves out one it requires. (Until 0.9.0 this checked MatchResult; the web deferred
 // match is removed, ADR 0003.)
 import { readFileSync } from 'node:fs';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { reportWebOpen, setUserId, trackEvent } from '../src/index.js';
 
 type Schema = { required?: string[]; properties?: Record<string, unknown>; $ref?: string };
@@ -29,6 +29,8 @@ const sent = () => {
   return { f, body: () => JSON.parse(String((f.mock.calls[0] as unknown as [string, RequestInit])[1].body)) as Record<string, unknown> };
 };
 const cfg = (fetch: typeof globalThis.fetch) => ({ publishableKey: 'st_pub_test_k', endpoint: 'https://strait.link', fetch });
+
+afterEach(() => setUserId(null)); // module state: no id leaks into later tests
 
 beforeEach(() => {
   let store: Record<string, string> = {};
