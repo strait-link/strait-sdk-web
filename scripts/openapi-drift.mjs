@@ -1,6 +1,6 @@
 // Compare what this SDK relies on in the pinned openapi.json with the live one (https://strait.link/openapi.json):
-// the matchInstall operation (verb, path, request fields, required fields) and the MatchResult fields and
-// matchMethod values. Fails on any difference so the SDK and its contract test get updated.
+// the reportOpen and recordEvent operations (verb, path, request fields, required fields), the two calls
+// reportWebOpen and trackEvent send. Fails on any difference so the SDK and its contract test get updated.
 //   node scripts/openapi-drift.mjs [live-url]      update the pin: curl -s <url> | jq . > openapi.json
 import { readFileSync } from 'node:fs';
 
@@ -13,19 +13,20 @@ if (!res.ok) {
 }
 const live = await res.json();
 
+const OPS = ['reportOpen', 'recordEvent'];
 const view = (spec) => {
-  let op = null;
-  for (const [path, ms] of Object.entries(spec.paths ?? {}))
-    for (const [m, o] of Object.entries(ms)) if (o?.operationId === 'matchInstall') op = { path, method: m, o };
-  const body = op?.o.requestBody?.content?.['application/json']?.schema ?? {};
-  const mr = spec.components?.schemas?.MatchResult ?? {};
-  return {
-    operation: op ? `${op.method.toUpperCase()} ${op.path}` : 'missing',
-    requestFields: Object.keys(body.properties ?? {}).sort(),
-    requiredFields: [...(body.required ?? [])].sort(),
-    resultFields: Object.keys(mr.properties ?? {}).sort(),
-    matchMethods: [...(mr.properties?.matchMethod?.enum ?? [])].sort(),
-  };
+  const out = {};
+  for (const id of OPS) {
+    let op = null;
+    for (const [path, ms] of Object.entries(spec.paths ?? {}))
+      for (const [m, o] of Object.entries(ms)) if (o?.operationId === id) op = { path, method: m, o };
+    let body = op?.o.requestBody?.content?.['application/json']?.schema ?? {};
+    if (body.$ref) body = spec.components?.schemas?.[body.$ref.split('/').pop()] ?? {};
+    out[`${id} operation`] = op ? `${op.method.toUpperCase()} ${op.path}` : 'missing';
+    out[`${id} requestFields`] = Object.keys(body.properties ?? {}).sort();
+    out[`${id} requiredFields`] = [...(body.required ?? [])].sort();
+  }
+  return out;
 };
 const a = view(pinned);
 const b = view(live);
@@ -35,7 +36,7 @@ for (const k of Object.keys(a)) {
   drift++;
   console.log(`${k}\n  pinned: ${JSON.stringify(a[k])}\n  live:   ${JSON.stringify(b[k])}`);
 }
-if (!drift) console.log(`matchInstall and MatchResult match ${url}`);
+if (!drift) console.log(`${OPS.join(' and ')} match ${url}`);
 else {
   console.error(`\n${drift} difference(s): update openapi.json, then src/ and test/openapi-contract.test.ts.`);
   process.exit(1);

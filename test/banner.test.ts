@@ -210,7 +210,7 @@ describe('banner: privacy', () => {
 describe('banner: API surface and size', () => {
   it('Strait.banner is the same function', () => {
     expect(Strait.banner).toBe(banner);
-    expect(typeof Strait.resolveDeferredLink).toBe('function');
+    expect('resolveDeferredLink' in Strait).toBe(false); // removed in 0.9.0 (ADR 0003)
   });
 
   it('isMobile', () => {

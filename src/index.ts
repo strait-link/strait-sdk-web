@@ -1,8 +1,6 @@
-import type { DeviceFields } from './device.js';
 import { SDK_VERSION } from './version.js';
 import { userIdField } from './user-id.js';
 
-export type { DeviceFields } from './device.js';
 export { computeSignature, h32 } from './signature.js';
 import { banner } from './banner.js';
 export { banner, isMobile, BANNER_KEY, type BannerOptions, type BannerHandle } from './banner.js';
@@ -18,8 +16,6 @@ export interface StraitConfig {
    * (plain http only for localhost, 127.0.0.1 and ::1); otherwise no request is sent.
    */
   endpoint: string;
-  /** @deprecated Only `resolveDeferredLink` read it (not available on the web); ignored, removed in 0.9.0. */
-  device?: DeviceFields;
   /**
    * Consent first (contract B31, shared-spec ADR 0015): `true` = while the visitor has not answered yet
    * (nothing stored by `setEnabled`), `reportWebOpen` and `trackEvent` send nothing. Call `setEnabled(true)`
@@ -28,56 +24,6 @@ export interface StraitConfig {
   waitForConsent?: boolean;
   /** Override fetch (tests). */
   fetch?: typeof fetch;
-}
-
-export interface MatchResult {
-  matched: boolean;
-  /** The deferred deep link to route to, when matched. */
-  longUrl?: string;
-  linkId?: string;
-  matchMethod: 'exact_ext' | 'exact_core' | 'none';
-  /** When matched (engine B16): the id of the tap this visit came from; pass it as `clickId` with conversion events. */
-  clickId?: string;
-  /**
-   * When matched and the tap carried a referral code (the tap's `?strait_ref=`,
-   * else the link's `referralCode`). Referrals are a preview, not switched on
-   * yet (contract B21). Absent otherwise.
-   */
-  referralCode?: string;
-  /**
-   * Engine test mode (ADR 0071): `true` only on a debug re-check (`record: false`) answered from the
-   * workspace's open test window, with `matchMethod: 'test'`. This SDK never sends `record: false`, so
-   * it is absent here (and `matchMethod` is never `'test'`); typed so MatchResult matches the API.
-   */
-  test?: true;
-  /**
-   * When matched: how the engine matched and how sure it is, e.g.
-   * `{ method: 'fingerprint', confidence: 'probable' }` (engine ADR 0081). Absent otherwise.
-   */
-  match?: MatchInfo;
-  /**
-   * Set by this SDK, not the API: `'not_available_on_web'` from the deprecated `resolveDeferredLink`
-   * (a website can't get a deferred match; ADR 0003).
-   */
-  reason?: 'not_available_on_web';
-}
-
-/** How the engine matched a deferred link and how sure it is (engine ADR 0081). */
-export interface MatchInfo {
-  /** New values may be added by the engine later. */
-  method: 'install_referrer' | 'clipboard' | 'fingerprint' | 'test' | (string & {});
-  confidence: 'exact' | 'high' | 'probable' | (string & {});
-}
-
-/** A referral code as the engine accepts it: 1–64 letters, digits, - or _ (contract B21, proposal). */
-const REFERRAL_CODE = /^[A-Za-z0-9_-]{1,64}$/;
-
-/**
- * The referral code in a matched reply, kept exactly as sent, or null when absent or not a valid code.
- * @deprecated Only `resolveDeferredLink`'s reply used it (not available on the web); removed in 0.9.0.
- */
-export function replyReferralCode(reply: unknown): string | null {
-  return typeof reply === 'string' && REFERRAL_CODE.test(reply) ? reply : null;
 }
 
 const ENABLED_KEY = 'strait.enabled';
@@ -132,33 +78,6 @@ export function isEnabled(config?: Pick<StraitConfig, 'waitForConsent'>): boolea
  */
 export function setUserId(id: string | null): void {
   userId = isEnabled() ? userIdField(id) : null;
-}
-
-/** The answer of the deprecated `resolveDeferredLink`: a website can't get a deferred match. */
-const NOT_ON_WEB = 'Strait: resolveDeferredLink is deprecated and not available on the web, so it sends nothing and returns matched: false. ' +
-  'Strait saves the details a deferred match needs only on the iPhone tap page (for app installs), never for a tap sent to a website. ' +
-  'A Strait link already opens the right page of your site: route on the URL, and call reportWebOpen on page load to credit the visit to its tap. ' +
-  'resolveDeferredLink will be removed in 0.9.0.';
-let warnedNotOnWeb = false;
-
-/**
- * @deprecated Not available on the web; removed in 0.9.0. Strait saves the details a deferred match needs
- * only on the iPhone tap page (for app installs), never for a tap sent to a website, so a website can never
- * match. It sends no request and always resolves to
- * `{ matched: false, matchMethod: 'none', reason: 'not_available_on_web' }`, with one console warning per page.
- *
- * Use instead: a Strait link already opens the right page of your site (route on its URL), and
- * `reportWebOpen` on page load credits that visit to its tap, so `trackEvent` attaches it. Never throws.
- */
-export async function resolveDeferredLink(
-  _config: StraitConfig,
-  _opts: { force?: boolean } = {},
-): Promise<MatchResult> {
-  if (!warnedNotOnWeb) {
-    warnedNotOnWeb = true;
-    console.warn(NOT_ON_WEB);
-  }
-  return { matched: false, matchMethod: 'none', reason: 'not_available_on_web' };
 }
 
 /** Hosts where plain http is allowed (local development only). Same rule as the Node SDK. */
@@ -351,4 +270,4 @@ export async function trackEvent(config: StraitConfig, name: string, extra?: Tra
 }
 
 /** Namespace form: `Strait.banner({...})`, `Strait.reportWebOpen({...})`, `Strait.trackEvent({...}, 'purchase')`, `Strait.setEnabled(false)`, `Strait.setUserId(id)`. */
-export const Strait = { banner, resolveDeferredLink, reportWebOpen, trackEvent, setEnabled, isEnabled, setUserId };
+export const Strait = { banner, reportWebOpen, trackEvent, setEnabled, isEnabled, setUserId };

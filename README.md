@@ -62,7 +62,7 @@ console.log(open);
 | Feature | Status | Notes |
 |---|---|---|
 | Web links open the right page | ● Live | Handled by Strait; nothing to install. |
-| Deferred match on first visit (`resolveDeferredLink`) | Deprecated | Not available on the web; removed in 0.9.0. See [Deferred match: not on the web](#deferred-match-not-on-the-web). |
+| Deferred match on first visit | Not on the web | `resolveDeferredLink` was removed in 0.9.0. See [Deferred match: not on the web](#deferred-match-not-on-the-web). |
 | Link opens on your website (`reportWebOpen`) | ◐ Beta | Counts a page view as an open only when the URL carries `strait_click` (a landing from a Strait tap), joined to that tap. Needs the engine release that adds the tap id to web landings (on by default; turn it off per workspace or per link). |
 | Smart app banner for mobile web (`banner`) | ◐ Beta | Styled with the Strait design system, light and dark. No requests of its own (apart from loading your `icon`), no cookies. [Docs](https://straitlink.in/docs/smart-banner/) |
 | iPhone install matching | ● Live, off by default | Proven on a real iPhone (iPhone 13, iOS 26.1) on 22 Dec 2026, and on iPhone simulators. Runs in your app through the native SDKs, not in this package. Off until the workspace owner switches it on in your developer page → Health: device matching, paste handoff, both or neither, read from Strait at runtime. iPhone matches are labelled Estimated. Where it stands: [iPhone status](https://straitlink.in/iphone-status/). |
@@ -150,11 +150,11 @@ publishable key can send any `userId`, so treat it as a claim, like revenue sent
 
 ### Deferred match: not on the web
 
-`resolveDeferredLink` is **deprecated** (0.8.3) and will be **removed in 0.9.0**. A deferred match needs
-device details that Strait saves only on the iPhone tap page (the **Get the app** step, for app installs),
-never for a tap that goes to a website, so a website could never get `matched: true`. It now sends no request
-and always returns `{ matched: false, matchMethod: 'none', reason: 'not_available_on_web' }`, with one console
-warning per page. Calling it doesn't break your page.
+`resolveDeferredLink` was **removed in 0.9.0** (deprecated since 0.8.3). A deferred match needs device details
+that Strait saves only on the iPhone tap page (the **Get the app** step, for app installs), never for a tap that
+goes to a website, so a website could never get `matched: true`; since 0.8.3 it sent nothing and always returned
+`matched: false`. If your code still imports it, delete the call (and any `device` field in your config, and
+`replyReferralCode`, `MatchResult`, `MatchInfo` or `DeviceFields` imports): nothing it did is lost.
 
 What to use instead:
 
@@ -170,7 +170,7 @@ What to use instead:
 
 `reportWebOpen` sends your publishable key, the tap id from the URL and the page URL to `/v1/open`;
 `trackEvent` sends the event fields you pass to `/v1/event`. No device fields, no cookies, and the client
-never sees or sends an IP. `/v1/open` also carries this SDK's version (`sdkVersion`, e.g. `web/0.8.7`) so support can see which
+never sees or sends an IP. `/v1/open` also carries this SDK's version (`sdkVersion`, e.g. `web/0.9.0`) so support can see which
 version a visit used; no app version is sent from the web.
 
 ## User consent / opt-out
@@ -233,7 +233,6 @@ Preview every option locally: `npm run build`, serve the repo root, open `exampl
 | export | purpose |
 |--------|---------|
 | `reportWebOpen(config, opts?)` | on page load: records a landing from a Strait tap (`strait_click` in the URL) as an open; `{ reported, clickId? }` |
-| `resolveDeferredLink(config, opts?)` | **deprecated**, not available on the web (sends nothing, `matched: false`); removed in 0.9.0. [What to use instead](#deferred-match-not-on-the-web) |
 | `trackEvent(config, name, extra?)` | conversion / revenue event (`value`, `currency`, `linkId`, `clickId`, `eventId`); attaches the tap this visit came from; `true` when accepted |
 | `banner(options)` / `Strait.banner(options)` | smart app banner for mobile web; returns `{ element, dismiss, remove }` or `null` when not shown |
 | `setEnabled(enabled)` / `isEnabled(config?)` | opt-out switch for consent flows: off = nothing sent; kept in `localStorage`; with `waitForConsent` in the config, off until `setEnabled(true)` |

@@ -3,7 +3,9 @@
 Instructions for AI coding agents (Claude Code, Cursor, Codex, Copilot…) that add this SDK to an app or work on
 this repo. Humans: see README.md.
 
-For websites and web apps: one call on launch resolves a deferred link (a tap that happened before this visit) once per browser.
+For websites and web apps: a Strait link already opens the right page of the site. One call on page load credits
+the visit to its tap; conversion events attach to it. (A website has no deferred match: `resolveDeferredLink` was
+removed in 0.9.0. Deferred links after an app install are the app SDKs' job.)
 
 ## Install
 
@@ -20,21 +22,20 @@ npm install @straitlink/web
 ## Receive links: the one pattern
 
 ```ts
-import { resolveDeferredLink } from '@straitlink/web';
+import { reportWebOpen, trackEvent } from '@straitlink/web';
 
-const result = await resolveDeferredLink({
-  publishableKey: 'st_pub_live_…',     // never the secret key
+const strait = {
+  publishableKey: 'st_pub_live_…',               // never the secret key
   endpoint: 'https://<your-handle>.strait.link', // the workspace's link domain (ask the human)
-});
-if (result.matched && result.longUrl) {
-  const url = new URL(result.longUrl);
-  router.navigate(url.pathname + url.search);
-}
+  // waitForConsent: true,                       // only if the site asks consent first: then setEnabled(true) on "yes"
+};
+await reportWebOpen(strait); // on page load; counts the visit only when the URL carries strait_click
 ```
 
-It runs at most once per browser and never throws (on error: `{ matched: false, matchMethod: 'none' }`), so it is
-safe to await at startup. For conversion events use `trackEvent(config, 'purchase', { value, currency, eventId })`:
-it attaches the tap id for you (don't hand-write `POST /v1/event`).
+Route on the page URL as usual: the link already opened the right page. `reportWebOpen` never throws and a
+reload is counted once. For conversion events use `trackEvent(strait, 'purchase', { value, currency, eventId })`:
+it attaches the tap id for you (don't hand-write `POST /v1/event`). Pass the same config (with
+`waitForConsent` when set) to both calls and to `isEnabled(config)`.
 Your user: `setUserId(user.id)` after sign-in and on every page load while signed in (memory only),
 `setUserId(null)` on sign-out; later events carry it to the `app.event` webhook (emails and phone numbers are
 hashed in the browser, contract B27).
@@ -60,7 +61,7 @@ These steps need a person. Don't guess, invent values or work around them; stop 
 - **The workspace's link domain** (`https://<handle>.strait.link`; custom domains are coming soon). Don't make one up.
 - **Dashboard settings** (Android package name and SHA-256, Apple Team ID, custom scheme, link destinations).
   There is no API for app settings.
-- **Real-device taps.** A deferred match needs a tap on a real phone, then a visit to the site.
+- **Real-device taps.** Proving the open needs a tap on a real phone that lands on the site.
 - **Anything you would publish** (`npm publish`, a deploy, a tag): releases go out from a version tag (see PUBLISHING.md).
 
 ## Verify
@@ -75,10 +76,10 @@ curl "https://strait.link/v1/simulate?url=https%3A%2F%2F<your-handle>.strait.lin
 Check `decision`, `sentTo`, `location` and the plain-English `reason`. Change the link in the dashboard and
 ask again until it is right. Then prove it for real:
 
-1. With a link whose destination is your site, tap it on a phone, then open the site: `resolveDeferredLink`
-   returns `matched: true` and the destination.
-2. Open the site again: no second match (once per browser).
-3. Dashboard → Analytics shows the tap.
+1. With a link whose destination is your site, tap it on a phone: the site opens with `strait_click` in the URL
+   and `reportWebOpen` resolves `{ reported: true, clickId }`.
+2. Reload the page: still one open (the open id comes from the tap id).
+3. The dashboard shows the tap and its open.
 
 ## Working on this repo
 
