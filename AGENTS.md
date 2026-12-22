@@ -13,8 +13,8 @@ npm install @straitlink/web
 
 ## Keys (the rule agents get wrong most)
 
-- **Publishable key** `st_pub_live_…` (Dashboard → Get started): the only key this SDK takes. It is safe in a web page.
-- **Secret key** `st_live_…` (Dashboard → Settings → Secret keys): server only. Never put it in a web page or client bundle: anyone can read it and change your links.
+- **Publishable key** `st_pub_live_…` (your developer page → Keys): the only key this SDK takes. It is safe in a web page.
+- **Secret key** `st_live_…` (developer page → Keys): server only. Never put it in a web page or client bundle: anyone can read it and change your links.
 - Never commit either key's real value to this repo, tests or examples. Use placeholders like `st_pub_live_…`.
 
 ## Receive links: the one pattern
