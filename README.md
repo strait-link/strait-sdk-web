@@ -65,10 +65,10 @@ console.log(open);
 | Deferred match on first visit (`resolveDeferredLink`) | Deprecated | Not available on the web; removed in 0.9.0. See [Deferred match: not on the web](#deferred-match-not-on-the-web). |
 | Link opens on your website (`reportWebOpen`) | ◐ Beta | Counts a page view as an open only when the URL carries `strait_click` (a landing from a Strait tap), joined to that tap. Needs the engine release that adds the tap id to web landings (on by default; turn it off per workspace or per link). |
 | Smart app banner for mobile web (`banner`) | ◐ Beta | Styled with the Strait design system, light and dark. No requests of its own (apart from loading your `icon`), no cookies. [Docs](https://straitlink.in/docs/smart-banner/) |
-| iPhone install matching | Opt-in | Off until you choose it; proven on iPhone simulators, the real-iPhone run waits on our App Store listing. Runs in your app through the native SDKs, not in this package. Your choice in your developer page → Health: device matching, paste handoff, both or neither, read from Strait at runtime. Device matching is off by default. iPhone matches are labelled Estimated until measured. |
+| iPhone install matching | ● Live, off by default | Proven on a real iPhone (iPhone 13, iOS 26.1) on 22 Dec 2026, and on iPhone simulators. Runs in your app through the native SDKs, not in this package. Off until the workspace owner switches it on in your developer page → Health: device matching, paste handoff, both or neither, read from Strait at runtime. iPhone matches are labelled Estimated. Where it stands: [iPhone status](https://straitlink.in/iphone-status/). |
 | Published on npm | ● Live | `npm install @straitlink/web` |
 
-● Live · ◐ Beta · ○ Planned · – Not yet · Opt-in: off until you switch it on. The same words as the [platform status](https://straitlink.in/platform-status/) page.
+● Live · ◐ Beta · ○ Planned · – Not yet. The same words as the [platform status](https://straitlink.in/platform-status/) page.
 
 ## Install
 
