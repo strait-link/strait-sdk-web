@@ -44,3 +44,11 @@ hit on Render). Removal in 0.9.0 is a one-line export drop plus the deprecated t
 
 ## Cost
 None. Site/MCP docs that still show `resolveDeferredLink` for the web follow in the site lane.
+
+## Amendment, 22 Dec 2026: removed in 0.9.0 (backlog K099)
+Done as planned: `resolveDeferredLink`, `replyReferralCode`, `MatchResult`, `MatchInfo`, `DeviceFields` and
+`StraitConfig.device` are gone, and so is `Strait.resolveDeferredLink`. `computeSignature` / `h32` stay (the shared
+signature vectors are carried here, contract B19). With no `/v1/match` call left, `test/openapi-contract.test.ts` and
+`scripts/openapi-drift.mjs` now pin what the SDK does send: `reportOpen` (`POST /v1/open`) and `recordEvent`
+(`POST /v1/event`), request fields and required fields. Plain-JS callers that still call the removed function get a
+`TypeError` (not a function); TypeScript callers get a compile error naming it. The CHANGELOG carries the migration.

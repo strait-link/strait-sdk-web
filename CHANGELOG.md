@@ -1,13 +1,29 @@
 # Changelog
 
-## Unreleased
+## 0.9.0 (22 Dec 2026)
 
-- Docs: iPhone install matching is live (proven on a real iPhone 13, iOS 26.1, 22 Dec 2026) and stays off by
-  default until the workspace owner switches it on. The README and AGENTS.md no longer call it opt-in or say the
-  real-iPhone run is pending. No code change.
+**Breaking: `resolveDeferredLink` is removed** (deprecated since 0.8.3, ADR 0003; backlog K099). A website can't
+get a deferred match (Strait saves the details only on the iPhone tap page, for app installs), so since 0.8.3 it sent
+nothing and always returned `matched: false`. Gone with it: `Strait.resolveDeferredLink`, `replyReferralCode`, the
+`MatchResult`, `MatchInfo` and `DeviceFields` types, and `StraitConfig.device`.
+
+Migration (nothing it did is lost):
+- Delete any `resolveDeferredLink(...)` call and the code that waited on `matched`. The link already opens the right
+  page: route on the URL. Call `reportWebOpen(config)` on page load to credit the visit to its tap.
+- Delete `device: {...}` from your config and any `replyReferralCode` / `MatchResult` / `MatchInfo` / `DeviceFields`
+  import. TypeScript names each one at compile time; plain JS would throw `TypeError: ... is not a function`.
+- Deferred links after an app install are the app SDKs' job (iOS, Android, React Native, Flutter, Capacitor, Unity).
+
+Also in this release:
 - `waitForConsent` (contract B31, shared-spec ADR 0015): add `waitForConsent: true` to the config of `reportWebOpen`
   and `trackEvent` and they send nothing until the visitor agreed (`setEnabled(true)`, kept in `localStorage`).
-  `isEnabled(config)` reads it the same way. Default `false`: nothing changes for sites that don't set it.
+  `isEnabled(config)` reads it the same way. Default `false`: nothing changes for sites that don't set it. Every
+  Strait SDK now has this option.
+- The OpenAPI contract test and the daily drift check now cover the two requests the SDK sends (`POST /v1/open`,
+  `POST /v1/event`) instead of the removed `/v1/match` reply.
+- Conformance vectors v19 carried (B29 screen notes and B30 update-link keeping are n/a on the web, contract B23).
+- Docs: iPhone install matching is live (proven on a real iPhone 13, iOS 26.1, 22 Dec 2026) and stays off by
+  default until the workspace owner switches it on. AGENTS.md leads with `reportWebOpen` instead of the removed call.
 
 ## 0.8.7 (10 Nov 2026)
 
