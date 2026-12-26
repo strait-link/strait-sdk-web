@@ -58,7 +58,7 @@ These steps need a person. Don't guess, invent values or work around them; stop 
 
 - **Account and keys.** Creating the workspace (sign up at app.straitlink.in) and copying the publishable key.
   There is no signup API. Never ask for, accept or paste the secret key into web code.
-- **The workspace's link domain** (`https://<handle>.strait.link`; custom domains are coming soon). Don't make one up.
+- **The workspace's link domain** (`https://<handle>.strait.link`, or its own custom domain). Don't make one up.
 - **Dashboard settings** (Android package name and SHA-256, Apple Team ID, custom scheme, link destinations).
   There is no API for app settings.
 - **Real-device taps.** Proving the open needs a tap on a real phone that lands on the site.
